@@ -72,10 +72,11 @@ class _ConnectScreenState extends State<ConnectScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(
-                    Icons.photo_outlined,
-                    size: 56,
-                    color: Theme.of(context).colorScheme.primary,
+                  Center(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(24),
+                      child: Image.asset('assets/logo.png', height: 112),
+                    ),
                   ),
                   const SizedBox(height: 12),
                   Text(
