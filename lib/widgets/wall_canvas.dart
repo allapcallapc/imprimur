@@ -182,7 +182,9 @@ class _FrameTile extends StatelessWidget {
       ),
       child: showLabel
           ? Padding(
-              padding: const EdgeInsets.all(2),
+              // Inside the moulding: a border is painted over the child,
+              // so without this the label's ends hide under it.
+              padding: EdgeInsets.all(border + 2),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Column(
