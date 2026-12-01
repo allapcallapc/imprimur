@@ -70,7 +70,7 @@ export class ImprimurClient {
     return `${fallback} (${response.status} from ${response.url}) body=${JSON.stringify(bodyText)}`;
   }
 
-  /** Verifies the URL/passphrase actually reach a Imprimur backend. */
+  /** Verifies the URL/passphrase actually reach an Imprimur backend. */
   async health(): Promise<boolean> {
     try {
       const response = await this.fetchImpl(`${this.baseUrl}/health`, { headers: this.headers });
@@ -89,7 +89,7 @@ export class ImprimurClient {
     return (await response.json()) as Frame[];
   }
 
-  /** Adds an frame and returns it with its new id. */
+  /** Adds a frame and returns it with its new id. */
   async addFrame(name: string): Promise<Frame> {
     const response = await this.fetchImpl(`${this.baseUrl}/frames`, {
       method: 'POST',

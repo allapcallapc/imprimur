@@ -40,7 +40,7 @@ class BackendConnection with ChangeNotifier {
     notifyListeners();
   }
 
-  /// Checks that [url]/[passphrase] actually reach a Imprimur backend,
+  /// Checks that [url]/[passphrase] actually reach an Imprimur backend,
   /// without saving anything - used by the connect screen to validate
   /// before committing to a new connection.
   Future<bool> testConnection({

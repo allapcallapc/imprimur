@@ -39,7 +39,7 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
     'add_frame',
     {
       title: 'Add frame',
-      description: 'Adds a new frame to track, e.g. "Living room". Returns it with its new id.',
+      description: 'Adds a new picture frame on the wall, e.g. "Living room". Returns it with its new id.',
       inputSchema: {
         name: z.string().min(1).max(100).describe('Frame name, e.g. "Living room".'),
       },

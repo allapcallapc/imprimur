@@ -54,7 +54,7 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Retry'), findsOneWidget);
   });
 
-  testWidgets('adds an frame through the dialog', (tester) async {
+  testWidgets('adds a frame through the dialog', (tester) async {
     final names = <String>[];
     await pumpHome(
       tester,

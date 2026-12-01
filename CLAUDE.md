@@ -46,7 +46,7 @@ The app itself never bakes a backend URL or passphrase into a build. Instead:
   `flutter_secure_storage`.
 - `lib/screens/connect_screen.dart` is shown whenever `BackendConnection` has
   nothing saved (first launch, or after disconnecting) - it verifies the
-  URL/passphrase actually reach a Imprimur backend (`GET /health`) before
+  URL/passphrase actually reach an Imprimur backend (`GET /health`) before
   saving them.
 - The home screen's menu has a **Disconnect** item
   (`lib/screens/home_screen.dart`), so you can switch backends
