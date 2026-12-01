@@ -1,16 +1,123 @@
-/// One picture frame on the user's wall (e.g. "Living room"). Deliberately
-/// minimal for the initial scaffold - its size and assigned photo come
-/// later.
+/// The unit a frame's size was entered in. Sizes and positions are always
+/// stored in millimetres (see the backend's 0002 migration); the unit only
+/// decides how they're shown back and typed in.
+enum LengthUnit {
+  inch('in', 25.4, 'in', 2),
+  cm('cm', 10, 'cm', 1);
+
+  const LengthUnit(this.code, this.mmPerUnit, this.label, this.decimals);
+
+  /// The value the backend stores ("in" / "cm").
+  final String code;
+  final double mmPerUnit;
+  final String label;
+
+  /// Decimals kept when showing a length in this unit.
+  final int decimals;
+
+  static LengthUnit fromCode(String? code) =>
+      code == 'cm' ? LengthUnit.cm : LengthUnit.inch;
+
+  double toMm(double value) => value * mmPerUnit;
+
+  double fromMm(double mm) => mm / mmPerUnit;
+
+  /// A length in this unit as a short number, e.g. 203.2 mm -> "8" (in),
+  /// 127 mm -> "12.7" (cm). Trailing zeros are dropped.
+  String formatNumber(double mm) {
+    final text = fromMm(mm).toStringAsFixed(decimals);
+    if (!text.contains('.')) return text;
+    return text.replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
+  /// "8 × 10 in"
+  String formatSize(double widthMm, double heightMm) =>
+      '${formatNumber(widthMm)} × ${formatNumber(heightMm)} $label';
+}
+
+/// One picture frame on the user's wall: its outer size, and - when it's
+/// hung in a [FrameSet] - where it sits in that set (millimetres from the
+/// set's top-left corner).
 class Frame {
-  const Frame({required this.id, required this.name});
+  const Frame({
+    required this.id,
+    required this.name,
+    required this.widthMm,
+    required this.heightMm,
+    this.unit = LengthUnit.inch,
+    this.setId,
+    this.xMm,
+    this.yMm,
+  });
 
   final int id;
   final String name;
+  final double widthMm;
+  final double heightMm;
+  final LengthUnit unit;
+  final int? setId;
+  final double? xMm;
+  final double? yMm;
+
+  String get sizeLabel => unit.formatSize(widthMm, heightMm);
 
   factory Frame.fromJson(Map<String, dynamic> json) => Frame(
         id: (json['id'] as num).toInt(),
         name: json['name'] as String,
+        widthMm: (json['widthMm'] as num).toDouble(),
+        heightMm: (json['heightMm'] as num).toDouble(),
+        unit: LengthUnit.fromCode(json['unit'] as String?),
+        setId: (json['setId'] as num?)?.toInt(),
+        xMm: (json['xMm'] as num?)?.toDouble(),
+        yMm: (json['yMm'] as num?)?.toDouble(),
       );
 
-  Map<String, dynamic> toJson() => {'id': id, 'name': name};
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'widthMm': widthMm,
+        'heightMm': heightMm,
+        'unit': unit.code,
+        'setId': setId,
+        'xMm': xMm,
+        'yMm': yMm,
+      };
+
+  /// This frame moved to ([xMm], [yMm]) in its set.
+  Frame movedTo(double xMm, double yMm) => Frame(
+        id: id,
+        name: name,
+        widthMm: widthMm,
+        heightMm: heightMm,
+        unit: unit,
+        setId: setId,
+        xMm: xMm,
+        yMm: yMm,
+      );
+}
+
+/// What the frame dialog produces: everything about a frame except its id
+/// and position.
+class FrameDraft {
+  const FrameDraft({
+    required this.name,
+    required this.widthMm,
+    required this.heightMm,
+    required this.unit,
+    this.setId,
+  });
+
+  final String name;
+  final double widthMm;
+  final double heightMm;
+  final LengthUnit unit;
+  final int? setId;
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'widthMm': widthMm,
+        'heightMm': heightMm,
+        'unit': unit.code,
+        'setId': setId,
+      };
 }

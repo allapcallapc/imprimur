@@ -1,13 +1,18 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { requirePassphrase } from "./auth";
-import type { Bindings, FrameRow } from "./types";
-
-// Initial scaffold: just enough of an API to prove the app <-> backend <->
-// MCP wiring end to end. The real model (frame sizes, assigned
-// photos) replaces/extends this.
+import type { Bindings, Frame, FrameRow, FrameSet, Unit } from "./types";
 
 const MAX_NAME_LENGTH = 100;
+// Largest frame side, and furthest a frame can sit from its set's top-left
+// corner: generous bounds that still catch typos (e.g. cm typed as mm).
+const MAX_SIZE_MM = 3000;
+const MAX_POSITION_MM = 20000;
+// Gap left between a frame and its neighbour when it's added to a set
+// without a position (placed to the right of the set's other frames).
+const AUTO_PLACE_GAP_MM = 50;
+
+const FRAME_COLUMNS = "id, name, width_mm, height_mm, unit, set_id, x_mm, y_mm";
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -29,31 +34,267 @@ app.use("*", requirePassphrase);
 // backends (Frawly, Hisso...) that answer /health the same way.
 app.get("/health", (c) => c.json({ ok: true, app: "imprimur" }));
 
-app.get("/frames", async (c) => {
+// --- Validation helpers -----------------------------------------------------
+
+class BadRequest extends Error {}
+
+async function readBody(c: {
+  req: { json: () => Promise<unknown> };
+}): Promise<Record<string, unknown>> {
+  const body = await c.req.json().catch(() => null);
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    throw new BadRequest("Body must be a JSON object.");
+  }
+  return body as Record<string, unknown>;
+}
+
+function parseName(value: unknown): string {
+  const name = typeof value === "string" ? value.trim() : "";
+  if (!name) throw new BadRequest("Name must not be empty.");
+  if (name.length > MAX_NAME_LENGTH) {
+    throw new BadRequest(`Name must be at most ${MAX_NAME_LENGTH} characters.`);
+  }
+  return name;
+}
+
+function parseSize(value: unknown, field: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new BadRequest(`${field} must be a number of millimetres.`);
+  }
+  if (value <= 0 || value > MAX_SIZE_MM) {
+    throw new BadRequest(`${field} must be between 0 and ${MAX_SIZE_MM} mm.`);
+  }
+  return value;
+}
+
+function parsePosition(value: unknown, field: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new BadRequest(`${field} must be a number of millimetres.`);
+  }
+  if (value < 0 || value > MAX_POSITION_MM) {
+    throw new BadRequest(`${field} must be between 0 and ${MAX_POSITION_MM} mm.`);
+  }
+  return value;
+}
+
+function parseUnit(value: unknown): Unit {
+  if (value === "in" || value === "cm") return value;
+  throw new BadRequest('unit must be "in" or "cm".');
+}
+
+function parseId(raw: string | undefined): number | null {
+  if (!raw || !/^\d+$/.test(raw)) return null;
+  const id = Number(raw);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+/** null (no set) or the id of a set that exists. */
+async function parseSetId(db: D1Database, value: unknown): Promise<number | null> {
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
+    throw new BadRequest("setId must be a set id or null.");
+  }
+  const exists = await db
+    .prepare("select 1 as found from sets where id = ?")
+    .bind(value)
+    .first();
+  if (!exists) throw new BadRequest(`Set ${value} does not exist.`);
+  return value;
+}
+
+app.onError((error, c) => {
+  if (error instanceof BadRequest) {
+    return c.json({ error: error.message }, 400);
+  }
+  console.error(error);
+  return c.json({ error: "Internal error." }, 500);
+});
+
+function toFrame(row: FrameRow): Frame {
+  return {
+    id: row.id,
+    name: row.name,
+    widthMm: row.width_mm,
+    heightMm: row.height_mm,
+    unit: row.unit,
+    setId: row.set_id,
+    xMm: row.x_mm,
+    yMm: row.y_mm,
+  };
+}
+
+/** Where to put a frame added to [setId] without a position: to the right
+ * of the set's other frames (or the top-left corner of an empty set). */
+async function autoPlace(
+  db: D1Database,
+  setId: number,
+  excludeFrameId: number | null,
+): Promise<{ xMm: number; yMm: number }> {
+  const row = await db
+    .prepare(
+      "select max(x_mm + width_mm) as right_edge from frames where set_id = ? and id is not ?",
+    )
+    .bind(setId, excludeFrameId)
+    .first<{ right_edge: number | null }>();
+  const rightEdge = row?.right_edge;
+  return {
+    xMm: rightEdge == null ? 0 : rightEdge + AUTO_PLACE_GAP_MM,
+    yMm: 0,
+  };
+}
+
+// --- Sets -------------------------------------------------------------------
+
+app.get("/sets", async (c) => {
   const { results } = await c.env.DB.prepare(
-    "select id, name from frames order by name collate nocase asc, id asc",
-  ).all<FrameRow>();
+    "select id, name from sets order by name collate nocase asc, id asc",
+  ).all<FrameSet>();
   return c.json(results);
 });
 
-app.post("/frames", async (c) => {
-  const body = await c.req.json().catch(() => null);
-  const name = typeof body?.name === "string" ? body.name.trim() : "";
-  if (!name) {
-    return c.json({ error: "Name must not be empty." }, 400);
-  }
-  if (name.length > MAX_NAME_LENGTH) {
-    return c.json(
-      { error: `Name must be at most ${MAX_NAME_LENGTH} characters.` },
-      400,
-    );
-  }
+app.post("/sets", async (c) => {
+  const body = await readBody(c);
+  const name = parseName(body.name);
   const row = await c.env.DB.prepare(
-    "insert into frames (name) values (?) returning id, name",
+    "insert into sets (name) values (?) returning id, name",
   )
     .bind(name)
-    .first<FrameRow>();
+    .first<FrameSet>();
   return c.json(row, 201);
+});
+
+app.patch("/sets/:id", async (c) => {
+  const id = parseId(c.req.param("id"));
+  if (id === null) return c.json({ error: "Set not found." }, 404);
+  const body = await readBody(c);
+  const name = parseName(body.name);
+  const row = await c.env.DB.prepare(
+    "update sets set name = ? where id = ? returning id, name",
+  )
+    .bind(name, id)
+    .first<FrameSet>();
+  if (!row) return c.json({ error: "Set not found." }, 404);
+  return c.json(row);
+});
+
+// Deleting a set keeps its frames: they become unassigned (no set, no
+// position). Both statements run in one batch so a set is never deleted
+// while its frames still point at it.
+app.delete("/sets/:id", async (c) => {
+  const id = parseId(c.req.param("id"));
+  if (id === null) return c.json({ error: "Set not found." }, 404);
+  const [, deleted] = await c.env.DB.batch([
+    c.env.DB.prepare(
+      "update frames set set_id = null, x_mm = null, y_mm = null where set_id = ?",
+    ).bind(id),
+    c.env.DB.prepare("delete from sets where id = ?").bind(id),
+  ]);
+  if (!deleted.meta.changes) return c.json({ error: "Set not found." }, 404);
+  return c.body(null, 204);
+});
+
+// --- Frames -----------------------------------------------------------------
+
+app.get("/frames", async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `select ${FRAME_COLUMNS} from frames order by name collate nocase asc, id asc`,
+  ).all<FrameRow>();
+  return c.json(results.map(toFrame));
+});
+
+app.post("/frames", async (c) => {
+  const db = c.env.DB;
+  const body = await readBody(c);
+  const name = parseName(body.name);
+  const widthMm = parseSize(body.widthMm, "widthMm");
+  const heightMm = parseSize(body.heightMm, "heightMm");
+  const unit = body.unit === undefined ? "in" : parseUnit(body.unit);
+  const setId = body.setId === undefined ? null : await parseSetId(db, body.setId);
+
+  if (setId === null && (body.xMm !== undefined || body.yMm !== undefined)) {
+    throw new BadRequest("xMm/yMm need a setId: only frames in a set have a position.");
+  }
+  let xMm: number | null = null;
+  let yMm: number | null = null;
+  if (setId !== null) {
+    if (body.xMm !== undefined || body.yMm !== undefined) {
+      // A missing coordinate is 0, like PATCH keeps the current one.
+      xMm = body.xMm === undefined ? 0 : parsePosition(body.xMm, "xMm");
+      yMm = body.yMm === undefined ? 0 : parsePosition(body.yMm, "yMm");
+    } else {
+      ({ xMm, yMm } = await autoPlace(db, setId, null));
+    }
+  }
+
+  const row = await db
+    .prepare(
+      `insert into frames (name, width_mm, height_mm, unit, set_id, x_mm, y_mm)
+       values (?, ?, ?, ?, ?, ?, ?) returning ${FRAME_COLUMNS}`,
+    )
+    .bind(name, widthMm, heightMm, unit, setId, xMm, yMm)
+    .first<FrameRow>();
+  return c.json(toFrame(row!), 201);
+});
+
+// Partial update: any of name, widthMm, heightMm, unit, setId, xMm, yMm.
+// Moving a frame to another set without giving a position places it to the
+// right of that set's frames; unassigning it (setId: null) clears its
+// position.
+app.patch("/frames/:id", async (c) => {
+  const db = c.env.DB;
+  const id = parseId(c.req.param("id"));
+  if (id === null) return c.json({ error: "Frame not found." }, 404);
+  const current = await db
+    .prepare(`select ${FRAME_COLUMNS} from frames where id = ?`)
+    .bind(id)
+    .first<FrameRow>();
+  if (!current) return c.json({ error: "Frame not found." }, 404);
+  const body = await readBody(c);
+
+  const name = body.name === undefined ? current.name : parseName(body.name);
+  const widthMm =
+    body.widthMm === undefined ? current.width_mm : parseSize(body.widthMm, "widthMm");
+  const heightMm =
+    body.heightMm === undefined ? current.height_mm : parseSize(body.heightMm, "heightMm");
+  const unit = body.unit === undefined ? current.unit : parseUnit(body.unit);
+  const setId =
+    body.setId === undefined ? current.set_id : await parseSetId(db, body.setId);
+
+  let xMm: number | null = null;
+  let yMm: number | null = null;
+  if (setId !== null) {
+    const positionGiven = body.xMm !== undefined || body.yMm !== undefined;
+    if (positionGiven) {
+      xMm = body.xMm === undefined ? current.x_mm ?? 0 : parsePosition(body.xMm, "xMm");
+      yMm = body.yMm === undefined ? current.y_mm ?? 0 : parsePosition(body.yMm, "yMm");
+    } else if (setId === current.set_id && current.x_mm !== null && current.y_mm !== null) {
+      xMm = current.x_mm;
+      yMm = current.y_mm;
+    } else {
+      ({ xMm, yMm } = await autoPlace(db, setId, id));
+    }
+  }
+
+  const row = await db
+    .prepare(
+      `update frames set name = ?, width_mm = ?, height_mm = ?, unit = ?,
+         set_id = ?, x_mm = ?, y_mm = ?
+       where id = ? returning ${FRAME_COLUMNS}`,
+    )
+    .bind(name, widthMm, heightMm, unit, setId, xMm, yMm, id)
+    .first<FrameRow>();
+  if (!row) return c.json({ error: "Frame not found." }, 404);
+  return c.json(toFrame(row));
+});
+
+app.delete("/frames/:id", async (c) => {
+  const id = parseId(c.req.param("id"));
+  if (id === null) return c.json({ error: "Frame not found." }, 404);
+  const result = await c.env.DB.prepare("delete from frames where id = ?")
+    .bind(id)
+    .run();
+  if (!result.meta.changes) return c.json({ error: "Frame not found." }, 404);
+  return c.body(null, 204);
 });
 
 export default app;

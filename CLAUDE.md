@@ -100,13 +100,21 @@ single plain statement over reaching for D1's `.batch()` transaction unless
 the operation genuinely needs several statements to succeed or fail
 together.
 
-## Current state: scaffold only
+## Current state: frames and sets
 
-The app, backend and MCP server only manage a flat list of frames
-(`GET/POST /frames`) - enough to prove the wiring end to end. The real
-features (frame sizes, assigning a photo, cropping it to the frame's shape,
-an exact-size printable PDF, which photo is in which frame) are still to
-come.
+Frames have a name and an outer size, and can belong to a **set** (a group
+of frames hung together on one wall). Sizes and positions are stored in
+millimetres; each frame remembers the unit its size was typed in (`in` or
+`cm`) only for display. A frame in a set has a position (its top-left
+corner, from the set's top-left corner) so the set screen can draw the
+wall to scale and let you drag frames into place
+(`lib/widgets/wall_canvas.dart`, snapping maths in
+`lib/models/wall_layout.dart`). Routes: `GET/POST /sets`,
+`PATCH/DELETE /sets/:id`, `GET/POST /frames`, `PATCH/DELETE /frames/:id`.
+
+Still to come: the photo opening size, assigning a photo, cropping it to
+the frame's shape, an exact-size printable PDF, and which photo is in
+which frame.
 
 ## CI setup still to do on a fresh clone of this repo
 

@@ -3,12 +3,13 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { ImprimurClient } from '../src/client.js';
-import { registerImprimurTools } from '../src/tools.js';
+import { ImprimurClient, type Frame, type FrameSet } from '../src/client.js';
+import { describeFrame, registerImprimurTools } from '../src/tools.js';
 
 /// End-to-end tool tests: a real MCP Client and Server over an in-memory
-/// transport pair, with only the HTTP layer (fetch) faked - frames the
-/// real tools/call JSON-RPC round trip, zod input validation included.
+/// transport pair, with only the HTTP layer (fetch) faked by a tiny
+/// in-memory backend - exercises the real tools/call JSON-RPC round trip,
+/// zod input validation and unit conversion included.
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -30,41 +31,174 @@ async function connect(fetchImpl: typeof fetch): Promise<Client> {
   return client;
 }
 
+/** An in-memory backend for /sets and /frames, recording the bodies it got. */
+function fakeBackend() {
+  const sets: FrameSet[] = [{ id: 1, name: 'Living room wall' }];
+  const frames: Frame[] = [
+    { id: 2, name: 'Couple', widthMm: 279.4, heightMm: 355.6, unit: 'in', setId: 1, xMm: 0, yMm: 0 },
+    { id: 3, name: 'Loose', widthMm: 300, heightMm: 400, unit: 'cm', setId: null, xMm: null, yMm: null },
+  ];
+  const bodies: Array<{ method: string; path: string; body: Record<string, unknown> }> = [];
+  let nextId = 10;
+
+  const fetchImpl = (async (url: string | URL, init?: RequestInit) => {
+    const method = init?.method ?? 'GET';
+    const path = new URL(String(url)).pathname;
+    const body = init?.body ? (JSON.parse(init.body as string) as Record<string, unknown>) : {};
+    bodies.push({ method, path, body });
+    const [, resource, rawId] = path.split('/');
+    const id = Number(rawId);
+
+    if (resource === 'sets') {
+      if (method === 'GET') return jsonResponse(sets);
+      if (method === 'POST') {
+        const set = { id: nextId++, name: body.name as string };
+        sets.push(set);
+        return jsonResponse(set, 201);
+      }
+      if (method === 'PATCH') return jsonResponse({ id, name: body.name });
+      if (method === 'DELETE') return new Response(null, { status: 204 });
+    }
+    if (resource === 'frames') {
+      if (method === 'GET') return jsonResponse(frames);
+      if (method === 'POST') {
+        const frame = { setId: null, xMm: null, yMm: null, ...body, id: nextId++ } as Frame;
+        if (frame.setId !== null && frame.xMm === null) {
+          frame.xMm = 500;
+          frame.yMm = 0;
+        }
+        return jsonResponse(frame, 201);
+      }
+      if (method === 'PATCH') {
+        const current = frames.find((f) => f.id === id)!;
+        return jsonResponse({ ...current, ...body });
+      }
+      if (method === 'DELETE') return new Response(null, { status: 204 });
+    }
+    return jsonResponse({ error: 'Not found' }, 404);
+  }) as unknown as typeof fetch;
+
+  return { fetchImpl, bodies };
+}
+
 describe('Imprimur MCP tools', () => {
   let client: Client;
+  let backend: ReturnType<typeof fakeBackend>;
 
   beforeEach(async () => {
-    client = await connect((async (url: string | URL, init?: RequestInit) => {
-      const method = init?.method ?? 'GET';
-      if (new URL(String(url)).pathname !== '/frames') return new Response('not found', { status: 404 });
-      if (method === 'POST') {
-        const { name } = JSON.parse((init?.body as string) ?? '{}') as { name: string };
-        return jsonResponse({ id: 2, name }, 201);
-      }
-      return jsonResponse([{ id: 1, name: 'Staircase' }]);
-    }) as unknown as typeof fetch);
+    backend = fakeBackend();
+    client = await connect(backend.fetchImpl);
   });
 
-  it('exposes list_frames and add_frame', async () => {
+  async function call(name: string, args: Record<string, unknown> = {}) {
+    const result = await client.callTool({ name, arguments: args });
+    expect(result.isError, textOf(result)).toBeFalsy();
+    return JSON.parse(textOf(result)) as unknown;
+  }
+
+  const lastBody = () => backend.bodies[backend.bodies.length - 1];
+
+  it('exposes the set and frame tools', async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(['add_frame', 'list_frames']);
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      'add_frame',
+      'add_set',
+      'delete_frame',
+      'delete_set',
+      'list_frames',
+      'list_sets',
+      'rename_set',
+      'update_frame',
+    ]);
   });
 
-  it('list_frames returns the backend rows', async () => {
-    const result = await client.callTool({ name: 'list_frames', arguments: {} });
-    expect(result.isError).toBeFalsy();
-    expect(JSON.parse(textOf(result))).toEqual([{ id: 1, name: 'Staircase' }]);
+  it('list_sets nests each set\'s frames, in their own unit, and lists loose frames', async () => {
+    expect(await call('list_sets')).toEqual({
+      sets: [
+        {
+          id: 1,
+          name: 'Living room wall',
+          frames: [{ id: 2, name: 'Couple', unit: 'in', width: 11, height: 14, setId: 1, x: 0, y: 0 }],
+        },
+      ],
+      framesWithoutSet: [{ id: 3, name: 'Loose', unit: 'cm', width: 30, height: 40, setId: null, x: null, y: null }],
+    });
   });
 
-  it('add_frame returns the created row', async () => {
-    const result = await client.callTool({ name: 'add_frame', arguments: { name: 'Bedroom' } });
-    expect(result.isError).toBeFalsy();
-    expect(JSON.parse(textOf(result))).toEqual({ id: 2, name: 'Bedroom' });
+  it('list_frames describes every frame', async () => {
+    const frames = (await call('list_frames')) as Array<{ name: string }>;
+    expect(frames.map((f) => f.name)).toEqual(['Couple', 'Loose']);
   });
 
-  it('add_frame rejects an empty name before reaching the backend', async () => {
-    const result = await client.callTool({ name: 'add_frame', arguments: { name: '' } });
+  it('add_set, rename_set and delete_set call the set routes', async () => {
+    expect(await call('add_set', { name: 'Hallway' })).toEqual({ id: 10, name: 'Hallway' });
+    expect(await call('rename_set', { setId: 10, name: 'Stairs' })).toEqual({ id: 10, name: 'Stairs' });
+    expect(lastBody()).toEqual({ method: 'PATCH', path: '/sets/10', body: { name: 'Stairs' } });
+    expect(await call('delete_set', { setId: 10 })).toEqual({ deleted: 10 });
+    expect(lastBody().method).toBe('DELETE');
+  });
+
+  it('add_frame converts the size to millimetres and lets the backend place it', async () => {
+    const frame = await call('add_frame', { name: 'Dog', width: 8, height: 10, unit: 'in', setId: 1 });
+
+    expect(lastBody().body).toEqual({ name: 'Dog', widthMm: 203.2, heightMm: 254, unit: 'in', setId: 1 });
+    expect(frame).toMatchObject({ width: 8, height: 10, unit: 'in', setId: 1, x: 19.69, y: 0 });
+  });
+
+  it('add_frame sends an explicit position, and no set by default', async () => {
+    await call('add_frame', { name: 'Placed', width: 20, height: 30, unit: 'cm', setId: 1, x: 5, y: 2.5 });
+    expect(lastBody().body).toMatchObject({ xMm: 50, yMm: 25 });
+
+    await call('add_frame', { name: 'Loose', width: 20, height: 30, unit: 'cm' });
+    expect(lastBody().body).toEqual({ name: 'Loose', widthMm: 200, heightMm: 300, unit: 'cm', setId: null });
+  });
+
+  it('add_frame refuses a position without a set', async () => {
+    const result = await client.callTool({
+      name: 'add_frame',
+      arguments: { name: 'Loose', width: 20, height: 30, unit: 'cm', x: 5 },
+    });
     expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('x/y need a setId');
+  });
+
+  it('update_frame uses the frame\'s own unit when none is given', async () => {
+    const frame = await call('update_frame', { frameId: 3, x: 10, y: 5, setId: 1 });
+
+    expect(lastBody()).toEqual({ method: 'PATCH', path: '/frames/3', body: { setId: 1, xMm: 100, yMm: 50 } });
+    expect(frame).toMatchObject({ unit: 'cm', x: 10, y: 5 });
+  });
+
+  it('update_frame converts with the given unit and sends only what changed', async () => {
+    await call('update_frame', { frameId: 2, name: 'Wedding', width: 30, unit: 'cm' });
+    expect(lastBody().body).toEqual({ name: 'Wedding', unit: 'cm', widthMm: 300 });
+
+    await call('update_frame', { frameId: 2, setId: null });
+    expect(lastBody().body).toEqual({ setId: null });
+  });
+
+  it('update_frame reports an unknown frame', async () => {
+    const result = await client.callTool({ name: 'update_frame', arguments: { frameId: 99, x: 1 } });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('Frame 99 does not exist.');
+  });
+
+  it('delete_frame deletes the frame', async () => {
+    expect(await call('delete_frame', { frameId: 3 })).toEqual({ deleted: 3 });
+    expect(lastBody()).toEqual({ method: 'DELETE', path: '/frames/3', body: {} });
+  });
+
+  it('rejects invalid input before reaching the backend', async () => {
+    for (const [name, args] of [
+      ['add_set', { name: '' }],
+      ['add_frame', { name: 'X', width: 0, height: 10, unit: 'in' }],
+      ['add_frame', { name: 'X', width: 10, height: 10, unit: 'mm' }],
+      ['update_frame', { frameId: 2, x: -1 }],
+    ] as const) {
+      const result = await client.callTool({ name, arguments: args });
+      expect(result.isError, name).toBe(true);
+    }
+    expect(backend.bodies).toEqual([]);
   });
 
   it('turns backend errors into tool errors', async () => {
@@ -78,8 +212,16 @@ describe('Imprimur MCP tools', () => {
     const failing = await connect((async () => {
       throw new Error('network down');
     }) as unknown as typeof fetch);
-    const result = await failing.callTool({ name: 'add_frame', arguments: { name: 'X' } });
+    const result = await failing.callTool({ name: 'add_set', arguments: { name: 'X' } });
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain('network down');
+  });
+});
+
+describe('describeFrame', () => {
+  it('rounds lengths to two decimals in the frame\'s unit', () => {
+    expect(
+      describeFrame({ id: 1, name: 'A', widthMm: 100, heightMm: 127, unit: 'in', setId: 2, xMm: 12.7, yMm: 0 }),
+    ).toEqual({ id: 1, name: 'A', unit: 'in', width: 3.94, height: 5, setId: 2, x: 0.5, y: 0 });
   });
 });

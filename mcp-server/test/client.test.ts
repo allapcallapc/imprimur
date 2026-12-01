@@ -42,26 +42,46 @@ describe('ImprimurClient', () => {
     });
   });
 
-  it('addFrame POSTs the name and returns the created row', async () => {
-    const fetchImpl = vi.fn(async (_url: string | URL, init?: RequestInit) => {
-      expect(init?.method).toBe('POST');
-      expect(JSON.parse(init?.body as string)).toEqual({ name: 'Bedroom' });
-      return jsonResponse({ id: 2, name: 'Bedroom' }, 201);
+  it('sends each call to its route with its method and body', async () => {
+    const calls: Array<{ method: string; path: string; body: unknown }> = [];
+    const fetchImpl = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      calls.push({
+        method,
+        path: new URL(String(url)).pathname,
+        body: init?.body === undefined ? undefined : JSON.parse(init.body as string),
+      });
+      return method === 'DELETE' ? new Response(null, { status: 204 }) : jsonResponse({ id: 1, name: 'X' });
     });
-    expect(await clientWith(fetchImpl as unknown as typeof fetch).addFrame('Bedroom')).toEqual({
-      id: 2,
-      name: 'Bedroom',
-    });
+    const client = clientWith(fetchImpl as unknown as typeof fetch);
+
+    await client.addFrame({ name: 'Dog', widthMm: 200, heightMm: 250, unit: 'cm', setId: 2 });
+    await client.updateFrame(3, { xMm: 10, yMm: 20 });
+    expect(await client.deleteFrame(3)).toBeUndefined();
+    await client.listSets();
+    await client.addSet('Wall');
+    await client.renameSet(2, 'Hall');
+    expect(await client.deleteSet(2)).toBeUndefined();
+
+    expect(calls).toEqual([
+      { method: 'POST', path: '/frames', body: { name: 'Dog', widthMm: 200, heightMm: 250, unit: 'cm', setId: 2 } },
+      { method: 'PATCH', path: '/frames/3', body: { xMm: 10, yMm: 20 } },
+      { method: 'DELETE', path: '/frames/3', body: undefined },
+      { method: 'GET', path: '/sets', body: undefined },
+      { method: 'POST', path: '/sets', body: { name: 'Wall' } },
+      { method: 'PATCH', path: '/sets/2', body: { name: 'Hall' } },
+      { method: 'DELETE', path: '/sets/2', body: undefined },
+    ]);
   });
 
-  it('addFrame includes status, URL and body for non-JSON errors', async () => {
+  it('includes status, URL and body for non-JSON errors', async () => {
     const fetchImpl = vi.fn(async () => new Response('error code: 1042', { status: 404 }));
     const error = await clientWith(fetchImpl as unknown as typeof fetch)
-      .addFrame('X')
+      .addSet('X')
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ImprimurApiError);
     expect((error as ImprimurApiError).status).toBe(404);
-    expect((error as ImprimurApiError).message).toContain('Could not add the frame.');
+    expect((error as ImprimurApiError).message).toContain('Could not add the set.');
     expect((error as ImprimurApiError).message).toContain('error code: 1042');
   });
 

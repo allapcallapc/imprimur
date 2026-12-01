@@ -1,0 +1,261 @@
+import 'package:flutter/material.dart';
+
+import '../models/frame.dart';
+import '../models/frame_set.dart';
+
+/// What the frame dialog was closed with: new/updated fields, or a request
+/// to delete the frame.
+class FrameDialogResult {
+  const FrameDialogResult.saved(FrameDraft this.draft) : delete = false;
+  const FrameDialogResult.deleted()
+      : draft = null,
+        delete = true;
+
+  final FrameDraft? draft;
+  final bool delete;
+}
+
+/// Largest frame side the backend accepts (see backend/src/index.ts).
+const _maxSizeMm = 3000.0;
+
+/// Creates or edits a frame: name, outer size (typed in inches or cm) and
+/// which set it hangs in. Pass [frame] to edit it (adds a Delete button),
+/// or [initialSetId] to pre-select a set for a new frame.
+Future<FrameDialogResult?> showFrameDialog(
+  BuildContext context, {
+  required List<FrameSet> sets,
+  Frame? frame,
+  int? initialSetId,
+}) {
+  return showDialog<FrameDialogResult>(
+    context: context,
+    builder: (context) => _FrameDialog(
+      sets: sets,
+      frame: frame,
+      initialSetId: frame?.setId ?? initialSetId,
+    ),
+  );
+}
+
+class _FrameDialog extends StatefulWidget {
+  const _FrameDialog({required this.sets, this.frame, this.initialSetId});
+
+  final List<FrameSet> sets;
+  final Frame? frame;
+  final int? initialSetId;
+
+  @override
+  State<_FrameDialog> createState() => _FrameDialogState();
+}
+
+class _FrameDialogState extends State<_FrameDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late LengthUnit _unit = widget.frame?.unit ?? LengthUnit.inch;
+  late int? _setId = widget.initialSetId;
+  late final _name = TextEditingController(text: widget.frame?.name ?? '');
+
+  /// Exact sizes behind the width/height fields while they still show them
+  /// (the frame's own size, or a unit conversion of it). Lets a unit switch
+  /// convert them instead of reinterpreting "8" in as 8 cm, and lets saving
+  /// an untouched field keep the exact size rather than its rounded text.
+  late final _width = _LengthField(widget.frame?.widthMm, _unit);
+  late final _height = _LengthField(widget.frame?.heightMm, _unit);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _width.dispose();
+    _height.dispose();
+    super.dispose();
+  }
+
+  String? _validateLength(String? text) {
+    final value = _LengthField.parse(text ?? '');
+    if (value == null || value <= 0) return 'Enter a size';
+    if (_unit.toMm(value) > _maxSizeMm) {
+      return 'At most ${_unit.formatNumber(_maxSizeMm)} ${_unit.label}';
+    }
+    return null;
+  }
+
+  void _changeUnit(LengthUnit unit) {
+    setState(() {
+      _width.convert(from: _unit, to: unit);
+      _height.convert(from: _unit, to: unit);
+      _unit = unit;
+    });
+  }
+
+  void _save() {
+    if (!_formKey.currentState!.validate()) return;
+    Navigator.pop(
+      context,
+      FrameDialogResult.saved(
+        FrameDraft(
+          name: _name.text.trim(),
+          widthMm: _width.mm(_unit)!,
+          heightMm: _height.mm(_unit)!,
+          unit: _unit,
+          setId: _setId,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final editing = widget.frame != null;
+    return AlertDialog(
+      title: Text(editing ? 'Edit frame' : 'New frame'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextFormField(
+                key: const ValueKey('frame-name'),
+                controller: _name,
+                autofocus: !editing,
+                maxLength: 100,
+                decoration: const InputDecoration(labelText: 'Name'),
+                validator: (text) =>
+                    (text ?? '').trim().isEmpty ? 'Enter a name' : null,
+              ),
+              const SizedBox(height: 8),
+              const Text('Outer size of the frame'),
+              const SizedBox(height: 8),
+              SegmentedButton<LengthUnit>(
+                segments: const [
+                  ButtonSegment(value: LengthUnit.inch, label: Text('Inches')),
+                  ButtonSegment(value: LengthUnit.cm, label: Text('Centimeters')),
+                ],
+                selected: {_unit},
+                onSelectionChanged: (selection) => _changeUnit(selection.first),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      key: const ValueKey('frame-width'),
+                      controller: _width.controller,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: 'Width',
+                        suffixText: _unit.label,
+                      ),
+                      validator: _validateLength,
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(8, 16, 8, 0),
+                    child: Text('×'),
+                  ),
+                  Expanded(
+                    child: TextFormField(
+                      key: const ValueKey('frame-height'),
+                      controller: _height.controller,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: 'Height',
+                        suffixText: _unit.label,
+                      ),
+                      validator: _validateLength,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              InputDecorator(
+                decoration: const InputDecoration(labelText: 'Set'),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<int?>(
+                    key: const ValueKey('frame-set'),
+                    value: _setId,
+                    isExpanded: true,
+                    isDense: true,
+                    items: [
+                      const DropdownMenuItem<int?>(
+                        value: null,
+                        child: Text('No set'),
+                      ),
+                      for (final set in widget.sets)
+                        DropdownMenuItem<int?>(
+                          value: set.id,
+                          child: Text(set.name, overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged: (value) => setState(() => _setId = value),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        if (editing)
+          TextButton(
+            onPressed: () =>
+                Navigator.pop(context, const FrameDialogResult.deleted()),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: const Text('Delete'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _save,
+          child: Text(editing ? 'Save' : 'Add'),
+        ),
+      ],
+    );
+  }
+}
+
+/// A width or height text field that remembers the exact millimetres it was
+/// filled with, until the user types over it.
+class _LengthField {
+  _LengthField(this._exactMm, LengthUnit unit)
+      : controller = TextEditingController(
+          text: _exactMm == null ? '' : unit.formatNumber(_exactMm),
+        );
+
+  final TextEditingController controller;
+  double? _exactMm;
+
+  /// Accepts "8", "12.5" and "12,5".
+  static double? parse(String text) =>
+      double.tryParse(text.trim().replaceAll(',', '.'));
+
+  /// Whether the field still shows [_exactMm] (the user hasn't edited it).
+  bool _untouched(LengthUnit unit) =>
+      _exactMm != null && controller.text == unit.formatNumber(_exactMm!);
+
+  /// On a unit switch: re-show an untouched size in the new unit. A number
+  /// the user typed is left as is - it's read in the new unit.
+  void convert({required LengthUnit from, required LengthUnit to}) {
+    if (_untouched(from)) {
+      controller.text = to.formatNumber(_exactMm!);
+      return;
+    }
+    _exactMm = null;
+  }
+
+  /// The size in millimetres: exact when untouched, else the typed number.
+  double? mm(LengthUnit unit) {
+    if (_untouched(unit)) return _exactMm;
+    final value = parse(controller.text);
+    return value == null ? null : unit.toMm(value);
+  }
+
+  void dispose() => controller.dispose();
+}

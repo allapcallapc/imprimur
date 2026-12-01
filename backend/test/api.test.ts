@@ -42,6 +42,49 @@ function authHeaders(): Record<string, string> {
 interface FrameJson {
   id: number;
   name: string;
+  widthMm: number;
+  heightMm: number;
+  unit: "in" | "cm";
+  setId: number | null;
+  xMm: number | null;
+  yMm: number | null;
+}
+
+interface SetJson {
+  id: number;
+  name: string;
+}
+
+async function api(
+  method: string,
+  route: string,
+  body?: unknown,
+): Promise<Response> {
+  return fetch(`${BASE_URL}${route}`, {
+    method,
+    headers: authHeaders(),
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function createSet(name: string): Promise<SetJson> {
+  const res = await api("POST", "/sets", { name });
+  expect(res.status).toBe(201);
+  return json<SetJson>(res);
+}
+
+async function createFrame(body: Record<string, unknown>): Promise<FrameJson> {
+  const res = await api("POST", "/frames", {
+    widthMm: 203.2,
+    heightMm: 254,
+    ...body,
+  });
+  expect(res.status).toBe(201);
+  return json<FrameJson>(res);
+}
+
+async function listFrames(): Promise<FrameJson[]> {
+  return json<FrameJson[]>(await api("GET", "/frames"));
 }
 
 async function json<T>(res: Response): Promise<T> {
@@ -141,42 +184,156 @@ describe("auth", () => {
   });
 });
 
+describe("sets", () => {
+  test("creates, lists (sorted by name), renames and deletes sets", async () => {
+    const b = await createSet("  Bedroom  ");
+    const a = await createSet("living room wall");
+    expect(b.name).toBe("Bedroom");
+
+    let sets = await json<SetJson[]>(await api("GET", "/sets"));
+    const names = sets.map((s) => s.name);
+    expect(names.indexOf("Bedroom")).toBeLessThan(names.indexOf("living room wall"));
+
+    const renamed = await api("PATCH", `/sets/${a.id}`, { name: "Hallway" });
+    expect(renamed.status).toBe(200);
+    expect(await json<SetJson>(renamed)).toEqual({ id: a.id, name: "Hallway" });
+
+    expect((await api("DELETE", `/sets/${b.id}`)).status).toBe(204);
+    sets = await json<SetJson[]>(await api("GET", "/sets"));
+    expect(sets.some((s) => s.id === b.id)).toBe(false);
+  });
+
+  test("rejects an empty or too long name", async () => {
+    expect((await api("POST", "/sets", { name: "  " })).status).toBe(400);
+    expect((await api("POST", "/sets", { name: "x".repeat(101) })).status).toBe(400);
+  });
+
+  test("404s on a set that does not exist", async () => {
+    expect((await api("PATCH", "/sets/999999", { name: "x" })).status).toBe(404);
+    expect((await api("DELETE", "/sets/999999")).status).toBe(404);
+    expect((await api("DELETE", "/sets/abc")).status).toBe(404);
+  });
+
+  test("deleting a set keeps its frames, unassigned", async () => {
+    const set = await createSet("Temporary");
+    const frame = await createFrame({ name: "Kept", setId: set.id });
+    expect(frame.setId).toBe(set.id);
+
+    expect((await api("DELETE", `/sets/${set.id}`)).status).toBe(204);
+
+    const after = (await listFrames()).find((f) => f.id === frame.id)!;
+    expect(after.setId).toBeNull();
+    expect(after.xMm).toBeNull();
+    expect(after.yMm).toBeNull();
+  });
+});
+
 describe("frames", () => {
   test("adds and lists frames, sorted by name", async () => {
     for (const name of ["Staircase", "living room"]) {
-      const res = await fetch(`${BASE_URL}/frames`, {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({ name: `  ${name}  ` }),
-      });
-      expect(res.status).toBe(201);
-      const created = await json<FrameJson>(res);
+      const created = await createFrame({ name: `  ${name}  ` });
       expect(created.name).toBe(name);
       expect(typeof created.id).toBe("number");
     }
 
-    const res = await fetch(`${BASE_URL}/frames`, { headers: authHeaders() });
+    const names = (await listFrames()).map((f) => f.name);
+    expect(names.indexOf("living room")).toBeLessThan(names.indexOf("Staircase"));
+  });
+
+  test("stores size and unit, defaulting to inches, with no set", async () => {
+    const frame = await createFrame({ name: "Sized", widthMm: 127, heightMm: 177.8 });
+    expect(frame).toMatchObject({
+      widthMm: 127,
+      heightMm: 177.8,
+      unit: "in",
+      setId: null,
+      xMm: null,
+      yMm: null,
+    });
+    const cm = await createFrame({ name: "Metric", widthMm: 300, heightMm: 400, unit: "cm" });
+    expect(cm.unit).toBe("cm");
+  });
+
+  test("places a frame added to a set without a position to the right of the others", async () => {
+    const set = await createSet("Auto place");
+    const first = await createFrame({ name: "First", setId: set.id });
+    expect(first).toMatchObject({ xMm: 0, yMm: 0 });
+    const second = await createFrame({ name: "Second", setId: set.id, widthMm: 100 });
+    expect(second.xMm).toBeCloseTo(203.2 + 50);
+    expect(second.yMm).toBe(0);
+    const placed = await createFrame({ name: "Placed", setId: set.id, xMm: 10, yMm: 20 });
+    expect(placed).toMatchObject({ xMm: 10, yMm: 20 });
+    const onlyX = await createFrame({ name: "Only x", setId: set.id, xMm: 30 });
+    expect(onlyX).toMatchObject({ xMm: 30, yMm: 0 });
+  });
+
+  test("updates a frame: rename, resize, move, reassign and unassign", async () => {
+    const setA = await createSet("Set A");
+    const setB = await createSet("Set B");
+    await createFrame({ name: "B occupant", setId: setB.id, widthMm: 300 });
+    const frame = await createFrame({ name: "Mover", setId: setA.id });
+
+    let res = await api("PATCH", `/frames/${frame.id}`, {
+      name: "Moved",
+      widthMm: 280,
+      unit: "cm",
+      xMm: 120.5,
+      yMm: 40,
+    });
     expect(res.status).toBe(200);
-    const names = (await json<FrameJson[]>(res)).map((e) => e.name);
-    expect(names).toEqual(["living room", "Staircase"]);
+    expect(await json<FrameJson>(res)).toMatchObject({
+      name: "Moved",
+      widthMm: 280,
+      heightMm: 254,
+      unit: "cm",
+      setId: setA.id,
+      xMm: 120.5,
+      yMm: 40,
+    });
+
+    // Changing only the name keeps the position.
+    res = await api("PATCH", `/frames/${frame.id}`, { name: "Still here" });
+    expect(await json<FrameJson>(res)).toMatchObject({ xMm: 120.5, yMm: 40 });
+
+    // Moving to another set without a position auto-places it there.
+    res = await api("PATCH", `/frames/${frame.id}`, { setId: setB.id });
+    expect(await json<FrameJson>(res)).toMatchObject({ setId: setB.id, xMm: 350, yMm: 0 });
+
+    res = await api("PATCH", `/frames/${frame.id}`, { setId: null });
+    expect(await json<FrameJson>(res)).toMatchObject({ setId: null, xMm: null, yMm: null });
   });
 
-  test("rejects an empty name", async () => {
-    const res = await fetch(`${BASE_URL}/frames`, {
-      method: "POST",
-      headers: authHeaders(),
-      body: JSON.stringify({ name: "   " }),
-    });
-    expect(res.status).toBe(400);
+  test("deletes a frame", async () => {
+    const frame = await createFrame({ name: "Doomed" });
+    expect((await api("DELETE", `/frames/${frame.id}`)).status).toBe(204);
+    expect((await listFrames()).some((f) => f.id === frame.id)).toBe(false);
+    expect((await api("DELETE", `/frames/${frame.id}`)).status).toBe(404);
   });
 
-  test("rejects a name that is too long", async () => {
-    const res = await fetch(`${BASE_URL}/frames`, {
-      method: "POST",
-      headers: authHeaders(),
-      body: JSON.stringify({ name: "x".repeat(101) }),
-    });
-    expect(res.status).toBe(400);
+  test("rejects invalid frames", async () => {
+    const invalid: Record<string, unknown>[] = [
+      { name: "   ", widthMm: 100, heightMm: 100 },
+      { name: "x".repeat(101), widthMm: 100, heightMm: 100 },
+      { name: "No size" },
+      { name: "Zero", widthMm: 0, heightMm: 100 },
+      { name: "Huge", widthMm: 100, heightMm: 3001 },
+      { name: "Text", widthMm: "100", heightMm: 100 },
+      { name: "Unit", widthMm: 100, heightMm: 100, unit: "mm" },
+      { name: "No such set", widthMm: 100, heightMm: 100, setId: 999999 },
+      { name: "Position without set", widthMm: 100, heightMm: 100, xMm: 10, yMm: 10 },
+    ];
+    for (const body of invalid) {
+      const res = await api("POST", "/frames", body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+    }
+  });
+
+  test("rejects an invalid position or set on update, and 404s a missing frame", async () => {
+    const set = await createSet("Bounds");
+    const frame = await createFrame({ name: "Bounded", setId: set.id });
+    expect((await api("PATCH", `/frames/${frame.id}`, { xMm: -5 })).status).toBe(400);
+    expect((await api("PATCH", `/frames/${frame.id}`, { setId: 999999 })).status).toBe(400);
+    expect((await api("PATCH", "/frames/999999", { name: "x" })).status).toBe(404);
   });
 
   test("rejects a body that isn't JSON", async () => {

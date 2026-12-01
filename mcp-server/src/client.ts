@@ -5,10 +5,38 @@
 /// ../lib/services/frame_service.dart, which this mirrors). This
 /// package never touches D1/Cloudflare directly.
 
+export type Unit = 'in' | 'cm';
+
+/** A frame as the backend returns it. Sizes/positions are millimetres. */
 export interface Frame {
   id: number;
   name: string;
+  widthMm: number;
+  heightMm: number;
+  unit: Unit;
+  setId: number | null;
+  xMm: number | null;
+  yMm: number | null;
 }
+
+export interface FrameSet {
+  id: number;
+  name: string;
+}
+
+/** Fields accepted when creating a frame (see POST /frames). */
+export interface NewFrame {
+  name: string;
+  widthMm: number;
+  heightMm: number;
+  unit: Unit;
+  setId?: number | null;
+  xMm?: number;
+  yMm?: number;
+}
+
+/** Fields accepted when updating a frame (see PATCH /frames/:id). */
+export type FrameChanges = Partial<Omit<NewFrame, 'setId'>> & { setId?: number | null };
 
 export class ImprimurApiError extends Error {
   constructor(
@@ -70,6 +98,19 @@ export class ImprimurClient {
     return `${fallback} (${response.status} from ${response.url}) body=${JSON.stringify(bodyText)}`;
   }
 
+  /** One request; throws ImprimurApiError on a non-2xx answer. */
+  private async request<T>(method: string, path: string, fallback: string, body?: unknown): Promise<T> {
+    const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+      method,
+      headers: this.headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!response.ok) {
+      throw new ImprimurApiError(await this.errorMessage(response, fallback), response.status);
+    }
+    return (response.status === 204 ? undefined : await response.json()) as T;
+  }
+
   /** Verifies the URL/passphrase actually reach an Imprimur backend. */
   async health(): Promise<boolean> {
     try {
@@ -80,25 +121,43 @@ export class ImprimurClient {
     }
   }
 
+  // --- Frames ---------------------------------------------------------------
+
   /** Every frame, sorted by name. */
-  async listFrames(): Promise<Frame[]> {
-    const response = await this.fetchImpl(`${this.baseUrl}/frames`, { headers: this.headers });
-    if (!response.ok) {
-      throw new ImprimurApiError(await this.errorMessage(response, 'Could not load frames.'), response.status);
-    }
-    return (await response.json()) as Frame[];
+  listFrames(): Promise<Frame[]> {
+    return this.request('GET', '/frames', 'Could not load frames.');
   }
 
-  /** Adds a frame and returns it with its new id. */
-  async addFrame(name: string): Promise<Frame> {
-    const response = await this.fetchImpl(`${this.baseUrl}/frames`, {
-      method: 'POST',
-      headers: this.headers,
-      body: JSON.stringify({ name }),
-    });
-    if (!response.ok) {
-      throw new ImprimurApiError(await this.errorMessage(response, 'Could not add the frame.'), response.status);
-    }
-    return (await response.json()) as Frame;
+  /** Adds a frame and returns it with its new id (and, in a set, its position). */
+  addFrame(frame: NewFrame): Promise<Frame> {
+    return this.request('POST', '/frames', 'Could not add the frame.', frame);
+  }
+
+  updateFrame(id: number, changes: FrameChanges): Promise<Frame> {
+    return this.request('PATCH', `/frames/${id}`, 'Could not save the frame.', changes);
+  }
+
+  deleteFrame(id: number): Promise<void> {
+    return this.request('DELETE', `/frames/${id}`, 'Could not delete the frame.');
+  }
+
+  // --- Sets -----------------------------------------------------------------
+
+  /** Every set, sorted by name. */
+  listSets(): Promise<FrameSet[]> {
+    return this.request('GET', '/sets', 'Could not load sets.');
+  }
+
+  addSet(name: string): Promise<FrameSet> {
+    return this.request('POST', '/sets', 'Could not add the set.', { name });
+  }
+
+  renameSet(id: number, name: string): Promise<FrameSet> {
+    return this.request('PATCH', `/sets/${id}`, 'Could not rename the set.', { name });
+  }
+
+  /** Deletes a set; its frames are kept, without a set. */
+  deleteSet(id: number): Promise<void> {
+    return this.request('DELETE', `/sets/${id}`, 'Could not delete the set.');
   }
 }
