@@ -150,7 +150,7 @@ class _HomeScreenState extends State<HomeScreen> {
       child: ListView.builder(
         itemCount: _frames.length,
         itemBuilder: (context, index) => ListTile(
-          leading: const Icon(Icons.fitness_center),
+          leading: const Icon(Icons.photo_outlined),
           title: Text(_frames[index].name),
         ),
       ),

@@ -73,7 +73,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Icon(
-                    Icons.fitness_center,
+                    Icons.photo_outlined,
                     size: 56,
                     color: Theme.of(context).colorScheme.primary,
                   ),
