@@ -149,8 +149,17 @@ describe('Imprimur MCP tools', () => {
     await call('add_frame', { name: 'Placed', width: 20, height: 30, unit: 'cm', setId: 1, x: 5, y: 2.5 });
     expect(lastBody().body).toMatchObject({ xMm: 50, yMm: 25 });
 
-    await call('add_frame', { name: 'Loose', width: 20, height: 30, unit: 'cm', x: 5 });
+    await call('add_frame', { name: 'Loose', width: 20, height: 30, unit: 'cm' });
     expect(lastBody().body).toEqual({ name: 'Loose', widthMm: 200, heightMm: 300, unit: 'cm', setId: null });
+  });
+
+  it('add_frame refuses a position without a set', async () => {
+    const result = await client.callTool({
+      name: 'add_frame',
+      arguments: { name: 'Loose', width: 20, height: 30, unit: 'cm', x: 5 },
+    });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('x/y need a setId');
   });
 
   it('update_frame uses the frame\'s own unit when none is given', async () => {

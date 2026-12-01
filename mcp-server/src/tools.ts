@@ -153,7 +153,11 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
     },
     async ({ name, width, height, unit, setId, x, y }) =>
       run(async () => {
-        const placed = setId !== undefined && (x !== undefined || y !== undefined);
+        const positioned = x !== undefined || y !== undefined;
+        if (positioned && setId === undefined) {
+          throw new Error('x/y need a setId: only frames in a set have a position.');
+        }
+        const placed = setId !== undefined && positioned;
         const frame = await client.addFrame({
           name,
           widthMm: toMm(width, unit),

@@ -263,6 +263,8 @@ describe("frames", () => {
     expect(second.yMm).toBe(0);
     const placed = await createFrame({ name: "Placed", setId: set.id, xMm: 10, yMm: 20 });
     expect(placed).toMatchObject({ xMm: 10, yMm: 20 });
+    const onlyX = await createFrame({ name: "Only x", setId: set.id, xMm: 30 });
+    expect(onlyX).toMatchObject({ xMm: 30, yMm: 0 });
   });
 
   test("updates a frame: rename, resize, move, reassign and unassign", async () => {
@@ -318,6 +320,7 @@ describe("frames", () => {
       { name: "Text", widthMm: "100", heightMm: 100 },
       { name: "Unit", widthMm: 100, heightMm: 100, unit: "mm" },
       { name: "No such set", widthMm: 100, heightMm: 100, setId: 999999 },
+      { name: "Position without set", widthMm: 100, heightMm: 100, xMm: 10, yMm: 10 },
     ];
     for (const body of invalid) {
       const res = await api("POST", "/frames", body);

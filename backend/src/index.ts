@@ -211,12 +211,16 @@ app.post("/frames", async (c) => {
   const unit = body.unit === undefined ? "in" : parseUnit(body.unit);
   const setId = body.setId === undefined ? null : await parseSetId(db, body.setId);
 
+  if (setId === null && (body.xMm !== undefined || body.yMm !== undefined)) {
+    throw new BadRequest("xMm/yMm need a setId: only frames in a set have a position.");
+  }
   let xMm: number | null = null;
   let yMm: number | null = null;
   if (setId !== null) {
     if (body.xMm !== undefined || body.yMm !== undefined) {
-      xMm = parsePosition(body.xMm, "xMm");
-      yMm = parsePosition(body.yMm, "yMm");
+      // A missing coordinate is 0, like PATCH keeps the current one.
+      xMm = body.xMm === undefined ? 0 : parsePosition(body.xMm, "xMm");
+      yMm = body.yMm === undefined ? 0 : parsePosition(body.yMm, "yMm");
     } else {
       ({ xMm, yMm } = await autoPlace(db, setId, null));
     }

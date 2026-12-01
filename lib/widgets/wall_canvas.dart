@@ -58,10 +58,16 @@ class _WallCanvasState extends State<WallCanvas> {
     });
   }
 
-  void _updateDrag(DragUpdateDetails details) {
+  /// Keeps the dragged frame inside the drawn wall, so it never slides out
+  /// of sight. The wall keeps a margin around the frames, so each drop
+  /// grows it and the next drag can go further.
+  void _updateDrag(Frame frame, DragUpdateDetails details) {
+    final bounds = _frozenBounds!;
     setState(() {
-      _dragX = math.max(0.0, _dragX + details.delta.dx / _scale);
-      _dragY = math.max(0.0, _dragY + details.delta.dy / _scale);
+      _dragX = (_dragX + details.delta.dx / _scale)
+          .clamp(0.0, math.max(0.0, bounds.widthMm - frame.widthMm));
+      _dragY = (_dragY + details.delta.dy / _scale)
+          .clamp(0.0, math.max(0.0, bounds.heightMm - frame.heightMm));
     });
   }
 
@@ -125,7 +131,7 @@ class _WallCanvasState extends State<WallCanvas> {
       child: GestureDetector(
         onTap: widget.onFrameTap == null ? null : () => widget.onFrameTap!(frame),
         onPanStart: interactive ? (_) => _startDrag(frame) : null,
-        onPanUpdate: interactive ? _updateDrag : null,
+        onPanUpdate: interactive ? (details) => _updateDrag(frame, details) : null,
         onPanEnd: interactive ? (_) => _endDrag(frame) : null,
         child: _FrameTile(
           frame: frame,

@@ -53,12 +53,13 @@ class _FrameDialogState extends State<_FrameDialog> {
   late LengthUnit _unit = widget.frame?.unit ?? LengthUnit.inch;
   late int? _setId = widget.initialSetId;
   late final _name = TextEditingController(text: widget.frame?.name ?? '');
-  late final _width = TextEditingController(
-    text: widget.frame == null ? '' : _unit.formatNumber(widget.frame!.widthMm),
-  );
-  late final _height = TextEditingController(
-    text: widget.frame == null ? '' : _unit.formatNumber(widget.frame!.heightMm),
-  );
+
+  /// Exact sizes behind the width/height fields while they still show them
+  /// (the frame's own size, or a unit conversion of it). Lets a unit switch
+  /// convert them instead of reinterpreting "8" in as 8 cm, and lets saving
+  /// an untouched field keep the exact size rather than its rounded text.
+  late final _width = _LengthField(widget.frame?.widthMm, _unit);
+  late final _height = _LengthField(widget.frame?.heightMm, _unit);
 
   @override
   void dispose() {
@@ -68,17 +69,21 @@ class _FrameDialogState extends State<_FrameDialog> {
     super.dispose();
   }
 
-  /// Accepts "8", "12.5" and "12,5".
-  static double? _parse(String text) =>
-      double.tryParse(text.trim().replaceAll(',', '.'));
-
   String? _validateLength(String? text) {
-    final value = _parse(text ?? '');
+    final value = _LengthField.parse(text ?? '');
     if (value == null || value <= 0) return 'Enter a size';
     if (_unit.toMm(value) > _maxSizeMm) {
       return 'At most ${_unit.formatNumber(_maxSizeMm)} ${_unit.label}';
     }
     return null;
+  }
+
+  void _changeUnit(LengthUnit unit) {
+    setState(() {
+      _width.convert(from: _unit, to: unit);
+      _height.convert(from: _unit, to: unit);
+      _unit = unit;
+    });
   }
 
   void _save() {
@@ -88,8 +93,8 @@ class _FrameDialogState extends State<_FrameDialog> {
       FrameDialogResult.saved(
         FrameDraft(
           name: _name.text.trim(),
-          widthMm: _unit.toMm(_parse(_width.text)!),
-          heightMm: _unit.toMm(_parse(_height.text)!),
+          widthMm: _width.mm(_unit)!,
+          heightMm: _height.mm(_unit)!,
           unit: _unit,
           setId: _setId,
         ),
@@ -127,8 +132,7 @@ class _FrameDialogState extends State<_FrameDialog> {
                   ButtonSegment(value: LengthUnit.cm, label: Text('Centimeters')),
                 ],
                 selected: {_unit},
-                onSelectionChanged: (selection) =>
-                    setState(() => _unit = selection.first),
+                onSelectionChanged: (selection) => _changeUnit(selection.first),
               ),
               const SizedBox(height: 8),
               Row(
@@ -137,7 +141,7 @@ class _FrameDialogState extends State<_FrameDialog> {
                   Expanded(
                     child: TextFormField(
                       key: const ValueKey('frame-width'),
-                      controller: _width,
+                      controller: _width.controller,
                       keyboardType:
                           const TextInputType.numberWithOptions(decimal: true),
                       decoration: InputDecoration(
@@ -154,7 +158,7 @@ class _FrameDialogState extends State<_FrameDialog> {
                   Expanded(
                     child: TextFormField(
                       key: const ValueKey('frame-height'),
-                      controller: _height,
+                      controller: _height.controller,
                       keyboardType:
                           const TextInputType.numberWithOptions(decimal: true),
                       decoration: InputDecoration(
@@ -215,4 +219,43 @@ class _FrameDialogState extends State<_FrameDialog> {
       ],
     );
   }
+}
+
+/// A width or height text field that remembers the exact millimetres it was
+/// filled with, until the user types over it.
+class _LengthField {
+  _LengthField(this._exactMm, LengthUnit unit)
+      : controller = TextEditingController(
+          text: _exactMm == null ? '' : unit.formatNumber(_exactMm),
+        );
+
+  final TextEditingController controller;
+  double? _exactMm;
+
+  /// Accepts "8", "12.5" and "12,5".
+  static double? parse(String text) =>
+      double.tryParse(text.trim().replaceAll(',', '.'));
+
+  /// Whether the field still shows [_exactMm] (the user hasn't edited it).
+  bool _untouched(LengthUnit unit) =>
+      _exactMm != null && controller.text == unit.formatNumber(_exactMm!);
+
+  /// On a unit switch: re-show an untouched size in the new unit. A number
+  /// the user typed is left as is - it's read in the new unit.
+  void convert({required LengthUnit from, required LengthUnit to}) {
+    if (_untouched(from)) {
+      controller.text = to.formatNumber(_exactMm!);
+      return;
+    }
+    _exactMm = null;
+  }
+
+  /// The size in millimetres: exact when untouched, else the typed number.
+  double? mm(LengthUnit unit) {
+    if (_untouched(unit)) return _exactMm;
+    final value = parse(controller.text);
+    return value == null ? null : unit.toMm(value);
+  }
+
+  void dispose() => controller.dispose();
 }

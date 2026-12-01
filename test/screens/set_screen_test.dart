@@ -80,7 +80,7 @@ void main() {
     expect(couple.height / couple.width, closeTo(254 / 203.2, 0.01));
   });
 
-  testWidgets('dragging a frame saves its snapped position', (tester) async {
+  testWidgets('dragging a frame saves its position, kept inside the wall', (tester) async {
     final backend = backendWithFrames();
     await pumpSet(tester, backend);
 
@@ -88,7 +88,7 @@ void main() {
     // The wall is 750 mm wide here: the dog frame's right edge (400 + 200)
     // plus WallLayout's 150 mm margin. Convert the drag from mm to pixels.
     final mmPerPixel = 750 / wall.width;
-    final drag = Offset(0, 450 / mmPerPixel);
+    final drag = Offset(0, 600 / mmPerPixel);
     await tester.drag(find.text('Dog'), drag);
     await tester.pumpAndSettle();
 
@@ -96,11 +96,10 @@ void main() {
     final body = jsonDecode(patch.body) as Map<String, dynamic>;
     expect(body.keys, {'xMm', 'yMm'});
     expect(body['xMm'], closeTo(400, 0.001));
-    // Moved down by about 450 mm (less the drag's touch slop), clear of the
-    // other frame's edges, so it snapped to the half-centimetre grid (the
-    // dog frame is in cm).
-    expect(body['yMm'], inInclusiveRange(380, 460));
-    expect((body['yMm'] as num) % 5, closeTo(0, 0.001));
+    // Dragged 600 mm down, but held inside the drawn wall (600 mm tall,
+    // WallLayout's minimum), so it stops where its bottom edge meets the
+    // wall's: 600 - 250 = 350 mm.
+    expect(body['yMm'], closeTo(350, 0.001));
   });
 
   testWidgets('puts a frame back when saving its move fails', (tester) async {

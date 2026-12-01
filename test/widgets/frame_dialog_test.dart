@@ -112,6 +112,43 @@ void main() {
     expect(draft.setId, isNull);
   });
 
+  testWidgets('switching unit converts a frame\'s size and keeps it exact', (tester) async {
+    final results = await pumpDialog(
+      tester,
+      frame: const Frame(id: 4, name: 'Dog', widthMm: 209.55, heightMm: 254),
+    );
+    expect(find.widgetWithText(TextFormField, '8.25'), findsOneWidget);
+
+    await tester.tap(find.text('Centimeters'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextFormField, '21'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, '25.4'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+
+    final draft = results.single!.draft!;
+    expect(draft.unit, LengthUnit.cm);
+    expect(draft.widthMm, 209.55);
+    expect(draft.heightMm, 254);
+  });
+
+  testWidgets('switching unit keeps a number the user typed', (tester) async {
+    final results = await pumpDialog(tester);
+
+    await tester.enterText(find.byKey(const ValueKey('frame-name')), 'Poster');
+    await tester.enterText(find.byKey(const ValueKey('frame-width')), '30');
+    await tester.enterText(find.byKey(const ValueKey('frame-height')), '40');
+    await tester.tap(find.text('Centimeters'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    final draft = results.single!.draft!;
+    expect(draft.widthMm, 300);
+    expect(draft.heightMm, 400);
+  });
+
   testWidgets('Delete closes with a delete request', (tester) async {
     final results = await pumpDialog(
       tester,
