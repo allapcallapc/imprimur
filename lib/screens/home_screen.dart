@@ -105,9 +105,10 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (!mounted) return;
-    if (choice == 'set') await _addSet();
-    if (choice == 'frame' && await createFrame(context, _service, _sets)) {
-      await _load();
+    if (choice == 'set') {
+      await _addSet();
+    } else if (choice == 'frame') {
+      if (await createFrame(context, _service, _sets)) await _load();
     }
   }
 
