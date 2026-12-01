@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/frame.dart';
 import '../models/wall_layout.dart';
+import '../theme/app_colors.dart';
 
 /// Draws a set's frames to scale, the way they hang on the wall. When
 /// [onFrameMoved] is given, frames can be dragged; on release the frame
@@ -104,8 +105,8 @@ class _WallCanvasState extends State<WallCanvas> {
             width: bounds.widthMm * _scale,
             height: bounds.heightMm * _scale,
             decoration: BoxDecoration(
-              color: const Color(0xFFFBFAF7),
-              border: Border.all(color: const Color(0xFFE2DDD7)),
+              color: AppColors.offWhite,
+              border: Border.all(color: AppColors.lilac),
             ),
             child: Stack(
               clipBehavior: Clip.hardEdge,
@@ -161,19 +162,19 @@ class _FrameTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // About a 2 cm moulding, never thinner than a hairline.
+    // About a 2 cm moulding, never thinner than a hairline. The frame being
+    // dragged is the one warm (amber) highlight.
     final border = math.max(1.5, 20 * scale);
-    final colors = Theme.of(context).colorScheme;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Color.lerp(AppColors.offWhite, AppColors.lilac, 0.25),
         border: Border.all(
-          color: highlighted ? colors.primary : const Color(0xFF1C1C1C),
+          color: highlighted ? AppColors.amber : AppColors.navy,
           width: border,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: highlighted ? 0.3 : 0.15),
+            color: AppColors.navy.withValues(alpha: highlighted ? 0.3 : 0.15),
             blurRadius: highlighted ? 8 : 3,
             offset: const Offset(0, 2),
           ),
@@ -181,7 +182,9 @@ class _FrameTile extends StatelessWidget {
       ),
       child: showLabel
           ? Padding(
-              padding: const EdgeInsets.all(2),
+              // Inside the moulding: a border is painted over the child,
+              // so without this the label's ends hide under it.
+              padding: EdgeInsets.all(border + 2),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Column(

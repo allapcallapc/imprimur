@@ -20,12 +20,8 @@ class ImprimurApp extends StatelessWidget {
       child: MaterialApp(
         title: 'Imprimur',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          // Seeded from the logo's rust-red background.
-          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFB4442B)),
-          useMaterial3: true,
-          scaffoldBackgroundColor: AppColors.background,
-        ),
+        // Light only: the logo's palette on an off-white page.
+        theme: AppColors.theme,
         themeMode: ThemeMode.light,
         home: const _Root(),
       ),

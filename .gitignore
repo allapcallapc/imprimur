@@ -53,6 +53,10 @@ app.*.map.json
 /android/app/src/main/res/mipmap-*/ic_launcher.png
 /web/icons/
 /web/favicon.png
+# ...and the adaptive icon's parts (pubspec.yaml's adaptive_icon_*).
+/android/app/src/main/res/mipmap-anydpi-v26/
+/android/app/src/main/res/drawable-*dpi/ic_launcher_foreground.png
+/android/app/src/main/res/values/colors.xml
 
 # Android release signing - never commit these.
 /android/key.properties
