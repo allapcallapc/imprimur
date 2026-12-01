@@ -88,7 +88,7 @@ void main() {
     // The wall is 750 mm wide here: the dog frame's right edge (400 + 200)
     // plus WallLayout's 150 mm margin. Convert the drag from mm to pixels.
     final mmPerPixel = 750 / wall.width;
-    final drag = Offset(0, 300 / mmPerPixel);
+    final drag = Offset(0, 450 / mmPerPixel);
     await tester.drag(find.text('Dog'), drag);
     await tester.pumpAndSettle();
 
@@ -96,9 +96,11 @@ void main() {
     final body = jsonDecode(patch.body) as Map<String, dynamic>;
     expect(body.keys, {'xMm', 'yMm'});
     expect(body['xMm'], closeTo(400, 0.001));
-    // Snapped to the half-centimetre grid (the dog frame is in cm).
+    // Moved down by about 450 mm (less the drag's touch slop), clear of the
+    // other frame's edges, so it snapped to the half-centimetre grid (the
+    // dog frame is in cm).
+    expect(body['yMm'], inInclusiveRange(380, 460));
     expect((body['yMm'] as num) % 5, closeTo(0, 0.001));
-    expect(body['yMm'], closeTo(300, 10));
   });
 
   testWidgets('puts a frame back when saving its move fails', (tester) async {
