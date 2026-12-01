@@ -48,7 +48,7 @@ void main() {
   testWidgets('connects and saves the connection on success', (tester) async {
     final connection = await pumpConnectScreen(
       tester,
-      httpClient: MockClient((request) async => http.Response('ok', 200)),
+      httpClient: MockClient((request) async => http.Response('{"ok":true,"app":"imprimur"}', 200)),
     );
 
     await tester.enterText(find.byType(TextField).first, 'https://example.com');

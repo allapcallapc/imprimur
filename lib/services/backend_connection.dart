@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -12,8 +14,11 @@ class BackendConnection with ChangeNotifier {
       : _storage = storage ?? const FlutterSecureStorage(),
         _httpClient = httpClient ?? http.Client();
 
-  static const _urlKey = 'backend_url';
-  static const _passphraseKey = 'backend_passphrase';
+  // Prefixed with the app name: on the web, every app served from
+  // allapcallapc.github.io (Frawly, Hisso, Imprimur...) shares one
+  // localStorage, so unprefixed keys would load another app's connection.
+  static const _urlKey = 'imprimur_backend_url';
+  static const _passphraseKey = 'imprimur_backend_passphrase';
 
   final FlutterSecureStorage _storage;
   final http.Client _httpClient;
@@ -54,7 +59,11 @@ class BackendConnection with ChangeNotifier {
             headers: {'Authorization': 'Bearer $passphrase'},
           )
           .timeout(const Duration(seconds: 10));
-      return response.statusCode == 200;
+      if (response.statusCode != 200) return false;
+      // Another app's backend (Frawly, Hisso...) also answers /health with
+      // 200, so check it really is Imprimur's.
+      final body = jsonDecode(response.body);
+      return body is Map && body['app'] == 'imprimur';
     } catch (_) {
       return false;
     }

@@ -25,7 +25,9 @@ app.use(
 );
 app.use("*", requirePassphrase);
 
-app.get("/health", (c) => c.json({ ok: true }));
+// `app` lets clients tell an Imprimur backend apart from the other apps'
+// backends (Frawly, Hisso...) that answer /health the same way.
+app.get("/health", (c) => c.json({ ok: true, app: "imprimur" }));
 
 app.get("/frames", async (c) => {
   const { results } = await c.env.DB.prepare(

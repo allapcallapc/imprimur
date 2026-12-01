@@ -137,7 +137,7 @@ describe("auth", () => {
   test("accepts the right passphrase", async () => {
     const res = await fetch(`${BASE_URL}/health`, { headers: authHeaders() });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
+    expect(await res.json()).toEqual({ ok: true, app: "imprimur" });
   });
 });
 

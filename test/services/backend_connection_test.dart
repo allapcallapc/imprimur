@@ -71,7 +71,7 @@ void main() {
       final client = MockClient((request) async {
         expect(request.url.toString(), 'https://example.com/health');
         expect(request.headers['Authorization'], 'Bearer secret');
-        return http.Response('ok', 200);
+        return http.Response('{"ok":true,"app":"imprimur"}', 200);
       });
       final connection = BackendConnection(httpClient: client);
 
@@ -81,6 +81,20 @@ void main() {
       );
 
       expect(ok, isTrue);
+    });
+
+    test('false when /health is another app\'s backend', () async {
+      final client = MockClient(
+        (request) async => http.Response('{"ok":true}', 200),
+      );
+      final connection = BackendConnection(httpClient: client);
+
+      final ok = await connection.testConnection(
+        url: 'https://frawly.example.com',
+        passphrase: 'secret',
+      );
+
+      expect(ok, isFalse);
     });
 
     test('false when the backend responds with an error status', () async {
@@ -108,7 +122,7 @@ void main() {
     });
 
     test('does not save anything', () async {
-      final client = MockClient((request) async => http.Response('ok', 200));
+      final client = MockClient((request) async => http.Response('{"ok":true,"app":"imprimur"}', 200));
       final connection = BackendConnection(httpClient: client);
       await connection.loadStored();
 
