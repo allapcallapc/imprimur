@@ -2,8 +2,8 @@
 
 An [MCP](https://modelcontextprotocol.io) server that exposes the Imprimur
 backend (see `../backend/README.md`) as tools for an LLM client (Claude
-Desktop, Claude Code, etc.) - "list my frames", "add a frame
-called Hallway", and so on.
+Desktop, Claude Code, etc.) - "list my sets", "add an 8x10 in frame to
+the living room wall", "move the dog frame 2 in to the left", and so on.
 
 It's a Cloudflare Worker, same as `../backend/` - deployed once, reachable
 by URL, no local process to keep running. Like the Flutter app, it only

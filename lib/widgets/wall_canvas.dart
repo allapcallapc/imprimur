@@ -1,0 +1,199 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../models/frame.dart';
+import '../models/wall_layout.dart';
+
+/// Draws a set's frames to scale, the way they hang on the wall. When
+/// [onFrameMoved] is given, frames can be dragged; on release the frame
+/// snaps (see [WallLayout.snap]) and [onFrameMoved] gets its new position.
+/// Without it the canvas is a read-only preview.
+class WallCanvas extends StatefulWidget {
+  const WallCanvas({
+    super.key,
+    required this.frames,
+    this.onFrameMoved,
+    this.onFrameTap,
+    this.showLabels = true,
+  });
+
+  /// The set's frames. Frames without a position aren't drawn.
+  final List<Frame> frames;
+  final void Function(Frame frame, double xMm, double yMm)? onFrameMoved;
+  final void Function(Frame frame)? onFrameTap;
+
+  /// Name and size inside each frame - off for small previews.
+  final bool showLabels;
+
+  @override
+  State<WallCanvas> createState() => _WallCanvasState();
+}
+
+class _WallCanvasState extends State<WallCanvas> {
+  /// Within this many screen pixels, a dragged frame lines up with another
+  /// frame's edge or centre.
+  static const _snapThresholdPx = 10.0;
+
+  int? _dragId;
+  double _dragX = 0;
+  double _dragY = 0;
+
+  /// Bounds are frozen while dragging, so the drawing doesn't rescale under
+  /// the user's finger as the frame moves outwards.
+  ({double widthMm, double heightMm})? _frozenBounds;
+  double _scale = 1;
+
+  List<Frame> get _placed => [
+        for (final f in widget.frames)
+          if (f.xMm != null && f.yMm != null) f,
+      ];
+
+  void _startDrag(Frame frame) {
+    setState(() {
+      _frozenBounds = WallLayout.bounds(widget.frames);
+      _dragId = frame.id;
+      _dragX = frame.xMm!;
+      _dragY = frame.yMm!;
+    });
+  }
+
+  void _updateDrag(DragUpdateDetails details) {
+    setState(() {
+      _dragX = math.max(0.0, _dragX + details.delta.dx / _scale);
+      _dragY = math.max(0.0, _dragY + details.delta.dy / _scale);
+    });
+  }
+
+  void _endDrag(Frame frame) {
+    final snapped = WallLayout.snap(
+      moving: frame,
+      xMm: _dragX,
+      yMm: _dragY,
+      others: widget.frames,
+      thresholdMm: _snapThresholdPx / _scale,
+    );
+    setState(() {
+      _dragId = null;
+      _frozenBounds = null;
+    });
+    if (snapped.xMm != frame.xMm || snapped.yMm != frame.yMm) {
+      widget.onFrameMoved?.call(frame, snapped.xMm, snapped.yMm);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bounds = _frozenBounds ?? WallLayout.bounds(widget.frames);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final byWidth = constraints.maxWidth / bounds.widthMm;
+        final byHeight = constraints.hasBoundedHeight
+            ? constraints.maxHeight / bounds.heightMm
+            : double.infinity;
+        _scale = math.min(byWidth, byHeight);
+        return Center(
+          child: Container(
+            key: const ValueKey('wall'),
+            width: bounds.widthMm * _scale,
+            height: bounds.heightMm * _scale,
+            decoration: BoxDecoration(
+              color: const Color(0xFFFBFAF7),
+              border: Border.all(color: const Color(0xFFE2DDD7)),
+            ),
+            child: Stack(
+              clipBehavior: Clip.hardEdge,
+              children: [for (final frame in _placed) _buildFrame(frame)],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildFrame(Frame frame) {
+    final dragging = frame.id == _dragId;
+    final x = dragging ? _dragX : frame.xMm!;
+    final y = dragging ? _dragY : frame.yMm!;
+    final interactive = widget.onFrameMoved != null;
+    return Positioned(
+      key: ValueKey('frame-${frame.id}'),
+      left: x * _scale,
+      top: y * _scale,
+      width: frame.widthMm * _scale,
+      height: frame.heightMm * _scale,
+      child: GestureDetector(
+        onTap: widget.onFrameTap == null ? null : () => widget.onFrameTap!(frame),
+        onPanStart: interactive ? (_) => _startDrag(frame) : null,
+        onPanUpdate: interactive ? _updateDrag : null,
+        onPanEnd: interactive ? (_) => _endDrag(frame) : null,
+        child: _FrameTile(
+          frame: frame,
+          scale: _scale,
+          highlighted: dragging,
+          showLabel: widget.showLabels,
+        ),
+      ),
+    );
+  }
+}
+
+/// One frame: a dark moulding around a white mat, labelled with its name
+/// and size.
+class _FrameTile extends StatelessWidget {
+  const _FrameTile({
+    required this.frame,
+    required this.scale,
+    required this.highlighted,
+    required this.showLabel,
+  });
+
+  final Frame frame;
+  final double scale;
+  final bool highlighted;
+  final bool showLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    // About a 2 cm moulding, never thinner than a hairline.
+    final border = math.max(1.5, 20 * scale);
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(
+          color: highlighted ? colors.primary : const Color(0xFF1C1C1C),
+          width: border,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: highlighted ? 0.3 : 0.15),
+            blurRadius: highlighted ? 8 : 3,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: showLabel
+          ? Padding(
+              padding: const EdgeInsets.all(2),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      frame.name,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      frame.sizeLabel,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : const SizedBox.expand(),
+    );
+  }
+}

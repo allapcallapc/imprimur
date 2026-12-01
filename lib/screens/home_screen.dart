@@ -3,14 +3,19 @@ import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 
 import '../models/frame.dart';
+import '../models/frame_set.dart';
 import '../services/backend_connection.dart';
 import '../services/frame_service.dart';
 import '../services/update_service.dart';
+import '../widgets/name_dialog.dart';
 import '../widgets/update_dialog.dart';
+import '../widgets/wall_canvas.dart';
+import 'frame_actions.dart';
+import 'set_screen.dart';
 
-/// Placeholder home screen for the initial scaffold: lists the frames
-/// stored on the backend and lets you add one. The real flow
-/// (frame sizes, assigning a photo, printing it at size) replaces this.
+/// Lists the sets (each with a small to-scale preview of its wall) and the
+/// frames that aren't in any set. Tap a set to arrange it, tap a frame to
+/// edit it, + to create a set or a frame.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, this.httpClientOverride, this.checkForUpdates = true});
 
@@ -30,6 +35,7 @@ class _HomeScreenState extends State<HomeScreen> {
     httpClient: widget.httpClientOverride,
   );
 
+  List<FrameSet> _sets = const [];
   List<Frame> _frames = const [];
   bool _loading = true;
   String? _error;
@@ -60,10 +66,11 @@ class _HomeScreenState extends State<HomeScreen> {
       _error = null;
     });
     try {
-      final frames = await _service.listFrames();
+      final results = await Future.wait([_service.listSets(), _service.listFrames()]);
       if (!mounted) return;
       setState(() {
-        _frames = frames;
+        _sets = results[0] as List<FrameSet>;
+        _frames = results[1] as List<Frame>;
         _loading = false;
       });
     } catch (e) {
@@ -75,23 +82,61 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _addFrame() async {
-    final name = await showDialog<String>(
+  Future<void> _add() async {
+    final choice = await showModalBottomSheet<String>(
       context: context,
-      builder: (context) => const _NewFrameDialog(),
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.dashboard_outlined),
+              title: const Text('New set'),
+              subtitle: const Text('A group of frames on one wall'),
+              onTap: () => Navigator.pop(context, 'set'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_outlined),
+              title: const Text('New frame'),
+              onTap: () => Navigator.pop(context, 'frame'),
+            ),
+          ],
+        ),
+      ),
     );
-    final trimmed = name?.trim() ?? '';
-    if (trimmed.isEmpty || !mounted) return;
-
-    try {
-      await _service.addFrame(trimmed);
+    if (!mounted) return;
+    if (choice == 'set') await _addSet();
+    if (choice == 'frame' && await createFrame(context, _service, _sets)) {
       await _load();
+    }
+  }
+
+  Future<void> _addSet() async {
+    final name = await showNameDialog(context, title: 'New set', confirmLabel: 'Add');
+    if (name == null || !mounted) return;
+    try {
+      final set = await _service.addSet(name);
+      if (!mounted) return;
+      await _load();
+      if (mounted) await _openSet(set);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
     }
+  }
+
+  Future<void> _openSet(FrameSet set) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => SetScreen(service: _service, set: set, sets: _sets),
+      ),
+    );
+    // Frames may have moved, been added, or the set renamed/deleted.
+    if (mounted) await _load();
+  }
+
+  Future<void> _editFrame(Frame frame) async {
+    if (await editFrame(context, _service, _sets, frame)) await _load();
   }
 
   Future<void> _disconnect() async {
@@ -115,8 +160,8 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: _addFrame,
-        tooltip: 'Add frame',
+        onPressed: _loading || _error != null ? null : _add,
+        tooltip: 'Add',
         child: const Icon(Icons.add),
       ),
       body: _buildBody(),
@@ -142,61 +187,92 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
     }
-    if (_frames.isEmpty) {
-      return const Center(child: Text('No frames yet. Tap + to add one.'));
+    if (_sets.isEmpty && _frames.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'No sets yet. Tap + to create a set for one of your walls.',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
     }
+    final unassigned = [
+      for (final f in _frames)
+        if (f.setId == null) f,
+    ];
+    final textTheme = Theme.of(context).textTheme;
     return RefreshIndicator(
       onRefresh: _load,
-      child: ListView.builder(
-        itemCount: _frames.length,
-        itemBuilder: (context, index) => ListTile(
-          leading: const Icon(Icons.photo_outlined),
-          title: Text(_frames[index].name),
-        ),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 88),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+            child: Text('Sets', style: textTheme.titleMedium),
+          ),
+          if (_sets.isEmpty)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
+              child: Text('No sets yet. Tap + to create one.'),
+            ),
+          for (final set in _sets) _buildSetCard(set),
+          if (unassigned.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+              child: Text('Frames without a set', style: textTheme.titleMedium),
+            ),
+            Card(
+              child: Column(
+                children: [
+                  for (final frame in unassigned)
+                    ListTile(
+                      leading: const Icon(Icons.photo_outlined),
+                      title: Text(frame.name),
+                      subtitle: Text(frame.sizeLabel),
+                      onTap: () => _editFrame(frame),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
-}
 
-/// Owns its own [TextEditingController] so it's disposed with the dialog's
-/// route - disposing it from the caller right after `showDialog` returns
-/// would happen while the dialog's exit animation is still using it.
-class _NewFrameDialog extends StatefulWidget {
-  const _NewFrameDialog();
-
-  @override
-  State<_NewFrameDialog> createState() => _NewFrameDialogState();
-}
-
-class _NewFrameDialogState extends State<_NewFrameDialog> {
-  final _controller = TextEditingController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('New frame'),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        decoration: const InputDecoration(labelText: 'Name'),
-        onSubmitted: (value) => Navigator.pop(context, value),
+  Widget _buildSetCard(FrameSet set) {
+    final frames = [
+      for (final f in _frames)
+        if (f.setId == set.id) f,
+    ];
+    final count = frames.length;
+    return Card(
+      key: ValueKey('set-${set.id}'),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _openSet(set),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(set.name, style: Theme.of(context).textTheme.titleSmall),
+              Text(count == 1 ? '1 frame' : '$count frames'),
+              if (frames.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 140,
+                  child: IgnorePointer(
+                    child: WallCanvas(frames: frames, showLabels: false),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, _controller.text),
-          child: const Text('Add'),
-        ),
-      ],
     );
   }
 }

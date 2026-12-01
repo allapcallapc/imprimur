@@ -1,0 +1,216 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:imprimur/models/frame_set.dart';
+import 'package:imprimur/screens/set_screen.dart';
+import 'package:imprimur/services/backend_connection.dart';
+import 'package:imprimur/services/frame_service.dart';
+
+import '../support/fake_backend.dart';
+import '../support/fake_secure_storage_platform.dart';
+
+void main() {
+  setUp(() {
+    FlutterSecureStoragePlatform.instance = FakeSecureStoragePlatform();
+  });
+
+  const set = FrameSet(id: 1, name: 'Living room wall');
+
+  /// Pumps a home page with a button that opens the set screen, so popping
+  /// the set screen has somewhere to go back to.
+  Future<void> pumpSet(WidgetTester tester, FakeBackend backend) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    final connection = BackendConnection();
+    await connection.loadStored();
+    await connection.connect(url: 'https://example.com', passphrase: 'letmein');
+    final service = FrameService(connection: connection, httpClient: backend.client);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => SetScreen(
+                    service: service,
+                    set: set,
+                    sets: const [set, FrameSet(id: 9, name: 'Other wall')],
+                  ),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+  }
+
+  FakeBackend backendWithFrames() => FakeBackend(
+        sets: [
+          {'id': 1, 'name': 'Living room wall'},
+          {'id': 9, 'name': 'Other wall'},
+        ],
+        frames: [
+          {'id': 2, 'name': 'Couple', 'setId': 1, 'xMm': 0.0, 'yMm': 0.0},
+          {'id': 3, 'name': 'Dog', 'setId': 1, 'xMm': 400.0, 'yMm': 0.0, 'unit': 'cm', 'widthMm': 200.0, 'heightMm': 250.0},
+          {'id': 4, 'name': 'Elsewhere', 'setId': 9, 'xMm': 0.0, 'yMm': 0.0},
+          {'id': 5, 'name': 'Loose'},
+        ],
+      );
+
+  testWidgets('draws the set\'s frames to scale', (tester) async {
+    await pumpSet(tester, backendWithFrames());
+
+    expect(find.text('Living room wall'), findsOneWidget);
+    expect(find.text('Couple'), findsOneWidget);
+    expect(find.text('Dog'), findsOneWidget);
+    expect(find.text('Elsewhere'), findsNothing);
+    expect(find.text('Loose'), findsNothing);
+
+    final couple = tester.getSize(find.byKey(const ValueKey('frame-2')));
+    final dog = tester.getSize(find.byKey(const ValueKey('frame-3')));
+    expect(couple.width / dog.width, closeTo(203.2 / 200, 0.01));
+    expect(couple.height / couple.width, closeTo(254 / 203.2, 0.01));
+  });
+
+  testWidgets('dragging a frame saves its snapped position', (tester) async {
+    final backend = backendWithFrames();
+    await pumpSet(tester, backend);
+
+    final wall = tester.getSize(find.byKey(const ValueKey('wall')));
+    // The wall is 750 mm wide here: the dog frame's right edge (400 + 200)
+    // plus WallLayout's 150 mm margin. Convert the drag from mm to pixels.
+    final mmPerPixel = 750 / wall.width;
+    final drag = Offset(0, 300 / mmPerPixel);
+    await tester.drag(find.text('Dog'), drag);
+    await tester.pumpAndSettle();
+
+    final patch = backend.requestsTo('PATCH', '/frames/3').single;
+    final body = jsonDecode(patch.body) as Map<String, dynamic>;
+    expect(body.keys, {'xMm', 'yMm'});
+    expect(body['xMm'], closeTo(400, 0.001));
+    // Snapped to the half-centimetre grid (the dog frame is in cm).
+    expect((body['yMm'] as num) % 5, closeTo(0, 0.001));
+    expect(body['yMm'], closeTo(300, 10));
+  });
+
+  testWidgets('puts a frame back when saving its move fails', (tester) async {
+    final backend = backendWithFrames();
+    await pumpSet(tester, backend);
+    final before = tester.getTopLeft(find.byKey(const ValueKey('frame-3')));
+
+    backend.failWith = 500;
+    await tester.drag(find.text('Dog'), const Offset(0, 150));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Boom (HTTP 500)'), findsOneWidget);
+    expect(tester.getTopLeft(find.byKey(const ValueKey('frame-3'))), before);
+  });
+
+  testWidgets('adds a frame without a set to the set', (tester) async {
+    final backend = backendWithFrames();
+    await pumpSet(tester, backend);
+
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Loose'));
+    await tester.pumpAndSettle();
+
+    expect(jsonDecode(backend.requestsTo('PATCH', '/frames/5').single.body), {'setId': 1});
+    expect(find.text('Loose'), findsOneWidget);
+  });
+
+  testWidgets('adds a new frame to the set', (tester) async {
+    final backend = FakeBackend(sets: [
+      {'id': 1, 'name': 'Living room wall'},
+    ]);
+    await pumpSet(tester, backend);
+    expect(find.textContaining('No frames in this set yet'), findsOneWidget);
+
+    // No frames without a set: + goes straight to the new frame dialog.
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('frame-name')), 'Wedding');
+    await tester.enterText(find.byKey(const ValueKey('frame-width')), '11');
+    await tester.enterText(find.byKey(const ValueKey('frame-height')), '14');
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    final sent = jsonDecode(backend.requestsTo('POST', '/frames').single.body);
+    expect(sent['setId'], 1);
+    expect(sent['unit'], 'in');
+    expect(sent['widthMm'], closeTo(279.4, 0.001));
+    expect(find.text('Wedding'), findsOneWidget);
+  });
+
+  testWidgets('tapping a frame edits it; moving it to another set removes it here', (tester) async {
+    final backend = backendWithFrames();
+    await pumpSet(tester, backend);
+
+    await tester.tap(find.text('Couple'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit frame'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('frame-set')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Other wall').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+
+    final sent = jsonDecode(backend.requestsTo('PATCH', '/frames/2').single.body);
+    expect(sent['setId'], 9);
+    expect(find.text('Couple'), findsNothing);
+  });
+
+  testWidgets('renames the set', (tester) async {
+    final backend = backendWithFrames();
+    await pumpSet(tester, backend);
+
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename set'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Gallery');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Gallery'), findsOneWidget);
+    expect(backend.sets.first['name'], 'Gallery');
+  });
+
+  testWidgets('deletes the set after confirming and goes back', (tester) async {
+    final backend = backendWithFrames();
+    await pumpSet(tester, backend);
+
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete set'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Its frames are kept'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+
+    expect(backend.sets.map((s) => s['id']), [9]);
+    expect(find.byType(SetScreen), findsNothing);
+    expect(find.text('open'), findsOneWidget);
+  });
+
+  testWidgets('shows the error and retries', (tester) async {
+    final backend = backendWithFrames()..failWith = 500;
+    await pumpSet(tester, backend);
+    expect(find.textContaining('Boom'), findsOneWidget);
+
+    backend.failWith = null;
+    await tester.tap(find.widgetWithText(FilledButton, 'Retry'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Couple'), findsOneWidget);
+  });
+}

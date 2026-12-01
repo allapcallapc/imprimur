@@ -2,7 +2,32 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
-import { ImprimurApiError, type ImprimurClient } from './client.js';
+import { ImprimurApiError, type Frame, type FrameChanges, type ImprimurClient, type Unit } from './client.js';
+
+const MM_PER_UNIT: Record<Unit, number> = { in: 25.4, cm: 10 };
+
+const toMm = (value: number, unit: Unit): number => value * MM_PER_UNIT[unit];
+const round = (value: number): number => Math.round(value * 100) / 100;
+const fromMm = (mm: number, unit: Unit): number => round(mm / MM_PER_UNIT[unit]);
+
+/**
+ * A frame as tools show it: lengths in the frame's own unit (the one its
+ * size was entered in), so "8 x 10 in" reads as 8 and 10, not 203.2/254 mm.
+ * x/y are the frame's top-left corner, measured from its set's top-left
+ * corner; null when the frame isn't in a set.
+ */
+export function describeFrame(frame: Frame) {
+  return {
+    id: frame.id,
+    name: frame.name,
+    unit: frame.unit,
+    width: fromMm(frame.widthMm, frame.unit),
+    height: fromMm(frame.heightMm, frame.unit),
+    setId: frame.setId,
+    x: frame.xMm === null ? null : fromMm(frame.xMm, frame.unit),
+    y: frame.yMm === null ? null : fromMm(frame.yMm, frame.unit),
+  };
+}
 
 function textResult(data: unknown): CallToolResult {
   return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
@@ -13,43 +38,188 @@ function errorResult(error: unknown): CallToolResult {
   return { content: [{ type: 'text', text: message }], isError: true };
 }
 
+/** Runs a tool body, turning any error into a tool error result. */
+async function run(body: () => Promise<unknown>): Promise<CallToolResult> {
+  try {
+    return textResult(await body());
+  } catch (error) {
+    return errorResult(error);
+  }
+}
+
+const id = (what: string) => z.number().int().positive().describe(`The ${what}'s id.`);
+const name = (example: string) => z.string().min(1).max(100).describe(`Name, e.g. "${example}".`);
+const unit = z.enum(['in', 'cm']);
+const length = (what: string) => z.number().positive().describe(`${what}, in \`unit\`.`);
+const position = (what: string) =>
+  z.number().min(0).describe(`${what} of the frame's top-left corner from the set's top-left corner, in \`unit\`.`);
+
 /**
  * Registers every Imprimur tool on `server`, backed by `client` (a thin REST
  * wrapper around the Cloudflare Worker backend - see client.ts). Mirrors
  * lib/services/frame_service.dart's surface.
  */
 export function registerImprimurTools(server: McpServer, client: ImprimurClient): void {
+  // --- Sets -----------------------------------------------------------------
+
+  server.registerTool(
+    'list_sets',
+    {
+      title: 'List sets',
+      description:
+        'Lists every set (a group of picture frames hung together on one wall) with its frames and their layout, ' +
+        'plus the frames that are not in any set. Frame lengths are in each frame\'s own unit; x/y place a frame\'s ' +
+        'top-left corner relative to its set\'s top-left corner.',
+      annotations: { readOnlyHint: true },
+    },
+    async () =>
+      run(async () => {
+        const [sets, frames] = await Promise.all([client.listSets(), client.listFrames()]);
+        return {
+          sets: sets.map((set) => ({
+            ...set,
+            frames: frames.filter((f) => f.setId === set.id).map(describeFrame),
+          })),
+          framesWithoutSet: frames.filter((f) => f.setId === null).map(describeFrame),
+        };
+      }),
+  );
+
+  server.registerTool(
+    'add_set',
+    {
+      title: 'Add set',
+      description: 'Creates a new, empty set of frames (e.g. one gallery wall). Returns it with its new id.',
+      inputSchema: { name: name('Living room wall') },
+    },
+    async ({ name }) => run(() => client.addSet(name)),
+  );
+
+  server.registerTool(
+    'rename_set',
+    {
+      title: 'Rename set',
+      description: 'Renames a set.',
+      inputSchema: { setId: id('set'), name: name('Living room wall') },
+    },
+    async ({ setId, name }) => run(() => client.renameSet(setId, name)),
+  );
+
+  server.registerTool(
+    'delete_set',
+    {
+      title: 'Delete set',
+      description: 'Deletes a set. Its frames are kept, without a set (and without a position).',
+      inputSchema: { setId: id('set') },
+      annotations: { destructiveHint: true },
+    },
+    async ({ setId }) =>
+      run(async () => {
+        await client.deleteSet(setId);
+        return { deleted: setId };
+      }),
+  );
+
+  // --- Frames ---------------------------------------------------------------
+
   server.registerTool(
     'list_frames',
     {
       title: 'List frames',
-      description: 'Lists every frame tracked in Imprimur, sorted by name.',
+      description:
+        'Lists every picture frame, sorted by name, with its outer size and unit, its set (setId, or null) and ' +
+        'its position in that set.',
       annotations: { readOnlyHint: true },
     },
-    async (): Promise<CallToolResult> => {
-      try {
-        return textResult(await client.listFrames());
-      } catch (error) {
-        return errorResult(error);
-      }
-    },
+    async () => run(async () => (await client.listFrames()).map(describeFrame)),
   );
 
   server.registerTool(
     'add_frame',
     {
       title: 'Add frame',
-      description: 'Adds a new picture frame on the wall, e.g. "Living room". Returns it with its new id.',
+      description:
+        'Adds a picture frame with its outer size. Give setId to hang it in a set: without x/y it is placed to the ' +
+        'right of the set\'s other frames. Returns the frame with its new id.',
       inputSchema: {
-        name: z.string().min(1).max(100).describe('Frame name, e.g. "Living room".'),
+        name: name('Dog portrait'),
+        width: length('Outer width of the frame'),
+        height: length('Outer height of the frame'),
+        unit: unit.describe('Unit of width, height, x and y: "in" (inches) or "cm". The frame keeps it for display.'),
+        setId: id('set to hang the frame in').optional(),
+        x: position('Horizontal position').optional(),
+        y: position('Vertical position').optional(),
       },
     },
-    async ({ name }): Promise<CallToolResult> => {
-      try {
-        return textResult(await client.addFrame(name));
-      } catch (error) {
-        return errorResult(error);
-      }
+    async ({ name, width, height, unit, setId, x, y }) =>
+      run(async () => {
+        const placed = setId !== undefined && (x !== undefined || y !== undefined);
+        const frame = await client.addFrame({
+          name,
+          widthMm: toMm(width, unit),
+          heightMm: toMm(height, unit),
+          unit,
+          setId: setId ?? null,
+          ...(placed ? { xMm: toMm(x ?? 0, unit), yMm: toMm(y ?? 0, unit) } : {}),
+        });
+        return describeFrame(frame);
+      }),
+  );
+
+  server.registerTool(
+    'update_frame',
+    {
+      title: 'Update frame',
+      description:
+        'Changes a frame: rename it, resize it, change its unit, move it inside its set (x/y), hang it in another ' +
+        'set (setId, placed automatically unless x/y are given) or take it out of its set (setId: null). Only the ' +
+        'fields given change. Lengths are in `unit`, or in the frame\'s current unit when `unit` is omitted.',
+      inputSchema: {
+        frameId: id('frame'),
+        name: name('Dog portrait').optional(),
+        width: length('Outer width of the frame').optional(),
+        height: length('Outer height of the frame').optional(),
+        unit: unit
+          .optional()
+          .describe('Unit of width, height, x and y, and the unit the frame is shown in from now on.'),
+        setId: id('set to hang the frame in').nullable().optional().describe('A set id, or null to take the frame out of its set.'),
+        x: position('Horizontal position').optional(),
+        y: position('Vertical position').optional(),
+      },
     },
+    async ({ frameId, name, width, height, unit, setId, x, y }) =>
+      run(async () => {
+        const usesLengths = [width, height, x, y].some((v) => v !== undefined);
+        let lengthUnit: Unit = unit ?? 'in';
+        if (usesLengths && unit === undefined) {
+          const current = (await client.listFrames()).find((f) => f.id === frameId);
+          if (!current) throw new Error(`Frame ${frameId} does not exist.`);
+          lengthUnit = current.unit;
+        }
+        const changes: FrameChanges = {};
+        if (name !== undefined) changes.name = name;
+        if (unit !== undefined) changes.unit = unit;
+        if (width !== undefined) changes.widthMm = toMm(width, lengthUnit);
+        if (height !== undefined) changes.heightMm = toMm(height, lengthUnit);
+        if (setId !== undefined) changes.setId = setId;
+        if (x !== undefined) changes.xMm = toMm(x, lengthUnit);
+        if (y !== undefined) changes.yMm = toMm(y, lengthUnit);
+        return describeFrame(await client.updateFrame(frameId, changes));
+      }),
+  );
+
+  server.registerTool(
+    'delete_frame',
+    {
+      title: 'Delete frame',
+      description: 'Deletes a frame for good.',
+      inputSchema: { frameId: id('frame') },
+      annotations: { destructiveHint: true },
+    },
+    async ({ frameId }) =>
+      run(async () => {
+        await client.deleteFrame(frameId);
+        return { deleted: frameId };
+      }),
   );
 }

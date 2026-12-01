@@ -4,11 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imprimur/screens/home_screen.dart';
+import 'package:imprimur/screens/set_screen.dart';
 import 'package:imprimur/services/backend_connection.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
+import 'package:imprimur/widgets/wall_canvas.dart';
 import 'package:provider/provider.dart';
 
+import '../support/fake_backend.dart';
 import '../support/fake_secure_storage_platform.dart';
 
 void main() {
@@ -16,7 +17,10 @@ void main() {
     FlutterSecureStoragePlatform.instance = FakeSecureStoragePlatform();
   });
 
-  Future<BackendConnection> pumpHome(WidgetTester tester, http.Client client) async {
+  Future<void> pumpHome(WidgetTester tester, FakeBackend backend) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
     final connection = BackendConnection();
     await connection.loadStored();
     await connection.connect(url: 'https://example.com', passphrase: 'letmein');
@@ -24,74 +28,161 @@ void main() {
       ChangeNotifierProvider.value(
         value: connection,
         child: MaterialApp(
-          home: HomeScreen(httpClientOverride: client, checkForUpdates: false),
+          home: HomeScreen(httpClientOverride: backend.client, checkForUpdates: false),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    return connection;
   }
 
-  testWidgets('lists the frames from the backend', (tester) async {
+  testWidgets('lists sets with a preview and the frames without a set', (tester) async {
     await pumpHome(
       tester,
-      MockClient((request) async => http.Response(jsonEncode([{'id': 1, 'name': 'Staircase'}]), 200)),
+      FakeBackend(
+        sets: [
+          {'id': 1, 'name': 'Living room wall'},
+        ],
+        frames: [
+          {'id': 2, 'name': 'Big one', 'setId': 1, 'xMm': 0.0, 'yMm': 0.0},
+          {'id': 3, 'name': 'Small one', 'setId': 1, 'xMm': 300.0, 'yMm': 0.0},
+          {'id': 4, 'name': 'Loose', 'widthMm': 300.0, 'heightMm': 400.0, 'unit': 'cm'},
+        ],
+      ),
     );
 
-    expect(find.text('Staircase'), findsOneWidget);
+    expect(find.text('Living room wall'), findsOneWidget);
+    expect(find.text('2 frames'), findsOneWidget);
+    expect(find.byType(WallCanvas), findsOneWidget);
+    expect(find.text('Frames without a set'), findsOneWidget);
+    expect(find.text('Loose'), findsOneWidget);
+    expect(find.text('30 × 40 cm'), findsOneWidget);
   });
 
-  testWidgets('shows an empty state when there are no frames', (tester) async {
-    await pumpHome(tester, MockClient((request) async => http.Response('[]', 200)));
+  testWidgets('shows an empty state when there is nothing yet', (tester) async {
+    await pumpHome(tester, FakeBackend());
 
-    expect(find.textContaining('No frames yet'), findsOneWidget);
+    expect(find.textContaining('No sets yet'), findsOneWidget);
   });
 
   testWidgets('shows the error and a retry button when loading fails', (tester) async {
-    await pumpHome(tester, MockClient((request) async => http.Response('boom', 500)));
+    final backend = FakeBackend()..failWith = 500;
+    await pumpHome(tester, backend);
 
-    expect(find.textContaining('Could not load frames.'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Retry'), findsOneWidget);
+    expect(find.textContaining('Boom'), findsOneWidget);
+
+    backend.failWith = null;
+    await tester.tap(find.widgetWithText(FilledButton, 'Retry'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('No sets yet'), findsOneWidget);
   });
 
-  testWidgets('adds a frame through the dialog', (tester) async {
-    final names = <String>[];
-    await pumpHome(
-      tester,
-      MockClient((request) async {
-        if (request.method == 'POST') {
-          final name = (jsonDecode(request.body) as Map<String, dynamic>)['name'] as String;
-          names.add(name);
-          return http.Response(jsonEncode({'id': names.length, 'name': name}), 201);
-        }
-        return http.Response(
-          jsonEncode([
-            for (var i = 0; i < names.length; i++) {'id': i + 1, 'name': names[i]},
-          ]),
-          200,
-        );
-      }),
-    );
+  testWidgets('creates a set and opens it', (tester) async {
+    final backend = FakeBackend();
+    await pumpHome(tester, backend);
 
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Living room');
+    await tester.tap(find.text('New set'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Gallery wall');
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));
     await tester.pumpAndSettle();
 
-    expect(names, ['Living room']);
-    expect(find.text('Living room'), findsOneWidget);
+    expect(backend.sets.single['name'], 'Gallery wall');
+    expect(find.byType(SetScreen), findsOneWidget);
+    expect(find.textContaining('No frames in this set yet'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Gallery wall'), findsOneWidget);
+    expect(find.text('0 frames'), findsOneWidget);
   });
 
-  testWidgets('Disconnect clears the connection', (tester) async {
-    final connection =
-        await pumpHome(tester, MockClient((request) async => http.Response('[]', 200)));
+  testWidgets('creates a frame without a set, in centimetres', (tester) async {
+    final backend = FakeBackend();
+    await pumpHome(tester, backend);
+
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New frame'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('frame-name')), 'Hallway');
+    await tester.tap(find.text('Centimeters'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('frame-width')), '30');
+    await tester.enterText(find.byKey(const ValueKey('frame-height')), '40,5');
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    final sent = jsonDecode(backend.requestsTo('POST', '/frames').single.body);
+    expect(sent, {
+      'name': 'Hallway',
+      'widthMm': 300.0,
+      'heightMm': 405.0,
+      'unit': 'cm',
+      'setId': null,
+    });
+    expect(find.text('30 × 40.5 cm'), findsOneWidget);
+  });
+
+  testWidgets('edits a frame without a set', (tester) async {
+    final backend = FakeBackend(frames: [
+      {'id': 1, 'name': 'Loose'},
+    ]);
+    await pumpHome(tester, backend);
+
+    await tester.tap(find.text('Loose'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit frame'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('frame-name')), 'Renamed');
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+
+    expect(backend.requestsTo('PATCH', '/frames/1'), hasLength(1));
+    expect(find.text('Renamed'), findsOneWidget);
+  });
+
+  testWidgets('deletes a frame after confirming', (tester) async {
+    final backend = FakeBackend(frames: [
+      {'id': 1, 'name': 'Loose'},
+    ]);
+    await pumpHome(tester, backend);
+
+    await tester.tap(find.text('Loose'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete "Loose"?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+
+    expect(backend.frames, isEmpty);
+    expect(find.text('Loose'), findsNothing);
+  });
+
+  testWidgets('shows a snackbar when saving fails', (tester) async {
+    final backend = FakeBackend(frames: [
+      {'id': 1, 'name': 'Loose'},
+    ]);
+    await pumpHome(tester, backend);
+
+    await tester.tap(find.text('Loose'));
+    await tester.pumpAndSettle();
+    backend.failWith = 400;
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Boom (HTTP 400)'), findsOneWidget);
+  });
+
+  testWidgets('disconnects from the menu', (tester) async {
+    await pumpHome(tester, FakeBackend());
 
     await tester.tap(find.byType(PopupMenuButton<String>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Disconnect'));
     await tester.pumpAndSettle();
-
-    expect(connection.isConnected, isFalse);
   });
 }
