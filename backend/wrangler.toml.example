@@ -22,6 +22,8 @@
 #   cp wrangler.toml.example wrangler.toml
 #   wrangler d1 create imprimur-db-staging
 #   wrangler d1 create imprimur-db-production
+#   wrangler r2 bucket create imprimur-photos-staging
+#   wrangler r2 bucket create imprimur-photos-production
 # then paste the returned database_id values into your own wrangler.toml's
 # two [env.*] sections below (never this .example file), and set the
 # shared-passphrase secret for each:
@@ -37,6 +39,11 @@ binding = "DB"
 database_name = "imprimur-db-local"
 database_id = "local-dev-unused-by-wrangler-local-mode"
 
+# The frames' photos. Local dev/tests use a local, simulated bucket.
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "imprimur-photos-local"
+
 [env.staging]
 name = "imprimur-api-staging"
 
@@ -45,6 +52,10 @@ binding = "DB"
 database_name = "imprimur-db-staging"
 database_id = "REPLACE_WITH_STAGING_D1_DATABASE_ID"
 
+[[env.staging.r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "imprimur-photos-staging"
+
 [env.production]
 name = "imprimur-api-production"
 
@@ -52,3 +63,7 @@ name = "imprimur-api-production"
 binding = "DB"
 database_name = "imprimur-db-production"
 database_id = "REPLACE_WITH_PRODUCTION_D1_DATABASE_ID"
+
+[[env.production.r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "imprimur-photos-production"

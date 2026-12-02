@@ -10,6 +10,9 @@ export interface FrameRow {
   set_id: number | null;
   x_mm: number | null;
   y_mm: number | null;
+  photo_key: string | null;
+  photo_content_type: string | null;
+  photo_assigned_at: string | null;
 }
 
 /** A frame as returned by the API. Sizes/positions are always millimetres. */
@@ -22,6 +25,11 @@ export interface Frame {
   setId: number | null;
   xMm: number | null;
   yMm: number | null;
+  /** When the frame's current photo was assigned (ISO 8601, UTC), or null
+   * when it has none. Changes with every new photo, so clients can use it
+   * to tell whether a photo they already downloaded is still current. The
+   * image itself is at GET /frames/:id/photo. */
+  photoAssignedAt: string | null;
 }
 
 /** A set of frames hung together on one wall. */
@@ -32,6 +40,8 @@ export interface FrameSet {
 
 export interface Bindings {
   DB: D1Database;
+  // The frames' photos (see migrations/0003_frame_photos.sql).
+  PHOTOS: R2Bucket;
   // Shared secret checked on every request - see src/auth.ts. This app has
   // no multi-user auth, just a single owner keeping strangers out (see
   // CLAUDE.md's "Auth model").

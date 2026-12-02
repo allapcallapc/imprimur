@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -21,12 +22,19 @@ class FrameServiceException implements Exception {
 /// REST request to the Imprimur backend Worker (see backend/src/index.ts),
 /// using the URL + passphrase held by [BackendConnection].
 class FrameService {
+  /// Largest photo the backend accepts (see backend/src/index.ts).
+  static const maxPhotoBytes = 25 * 1024 * 1024;
+
   FrameService({required BackendConnection connection, http.Client? httpClient})
       : _connection = connection,
         _httpClient = httpClient ?? http.Client();
 
   final BackendConnection _connection;
   final http.Client _httpClient;
+
+  /// Downloaded photos, by frame id, tagged with the frame's
+  /// photoAssignedAt so a replaced photo is downloaded again.
+  final _photos = <int, ({String assignedAt, Future<Uint8List> bytes})>{};
 
   Uri _uri(String path) => Uri.parse('${_connection.url}$path');
 
@@ -83,6 +91,68 @@ class FrameService {
       headers: _connection.authHeaders,
     );
     _check(response, 204, 'Could not delete the frame.');
+  }
+
+  // --- Photos ---------------------------------------------------------------
+
+  /// Assigns the image [bytes] (JPEG, PNG, WebP or HEIC, straight from the
+  /// gallery) to frame [id], replacing its photo. Returns the updated frame.
+  Future<Frame> setPhoto(int id, Uint8List bytes) async {
+    if (bytes.length > maxPhotoBytes) {
+      throw const FrameServiceException('The photo must be at most 25 MB.', 413);
+    }
+    final response = await _httpClient.put(
+      _uri('/frames/$id/photo'),
+      headers: {
+        ..._connection.authHeaders,
+        // The backend reads the image type from the bytes themselves.
+        'Content-Type': 'application/octet-stream',
+      },
+      body: bytes,
+    );
+    _check(response, 200, 'Could not save the photo.');
+    final frame = Frame.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+    // No need to download what was just uploaded.
+    _photos[id] = (assignedAt: frame.photoAssignedAt!, bytes: Future.value(bytes));
+    return frame;
+  }
+
+  /// Takes the photo out of frame [id]. Returns the updated frame.
+  Future<Frame> removePhoto(int id) async {
+    final response = await _httpClient.delete(
+      _uri('/frames/$id/photo'),
+      headers: _connection.authHeaders,
+    );
+    _check(response, 200, 'Could not remove the photo.');
+    _photos.remove(id);
+    return Frame.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
+  /// The image bytes of [frame]'s photo (it must have one). Downloaded once
+  /// per photo: asking again returns the same future, until the frame gets
+  /// another photo. A failed download is retried on the next call.
+  Future<Uint8List> photo(Frame frame) {
+    final assignedAt = frame.photoAssignedAt;
+    if (assignedAt == null) {
+      throw ArgumentError('Frame ${frame.id} has no photo.');
+    }
+    final cached = _photos[frame.id];
+    if (cached != null && cached.assignedAt == assignedAt) return cached.bytes;
+    final bytes = _downloadPhoto(frame.id);
+    _photos[frame.id] = (assignedAt: assignedAt, bytes: bytes);
+    bytes.then<void>((_) {}, onError: (Object _) {
+      if (identical(_photos[frame.id]?.bytes, bytes)) _photos.remove(frame.id);
+    });
+    return bytes;
+  }
+
+  Future<Uint8List> _downloadPhoto(int id) async {
+    final response = await _httpClient.get(
+      _uri('/frames/$id/photo'),
+      headers: _connection.authHeaders,
+    );
+    _check(response, 200, 'Could not load the photo.');
+    return response.bodyBytes;
   }
 
   // --- Sets -----------------------------------------------------------------

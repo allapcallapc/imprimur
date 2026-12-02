@@ -8,9 +8,9 @@ Every request goes through a small backend (a Cloudflare Worker + D1, see
 the app's connect screen and then stored on-device. An MCP server
 (`mcp-server/`) exposes the same backend to LLM clients like Claude.
 
-> **Status: scaffold.** The app currently only lists/adds frames, to
-> prove the app ↔ backend ↔ MCP wiring and the release/update pipeline.
-> The real frame/photo/print features come next.
+> **Status:** frames, sets (drawn to scale, drag to arrange) and a photo
+> per frame (picked from the gallery, stored in Cloudflare R2) work.
+> Cropping and printing at the frame's exact size come next.
 
 ## Running locally
 

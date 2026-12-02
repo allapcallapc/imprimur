@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-/// An in-memory stand-in for the backend Worker's /sets and /frames routes
-/// (see backend/src/index.ts), for widget tests. Records every request.
+/// An in-memory stand-in for the backend Worker's /sets, /frames and
+/// /frames/:id/photo routes (see backend/src/index.ts), for widget tests.
+/// Records every request.
 class FakeBackend {
   FakeBackend({
     List<Map<String, dynamic>> sets = const [],
@@ -15,6 +17,10 @@ class FakeBackend {
   final List<Map<String, dynamic>> sets;
   final List<Map<String, dynamic>> frames;
   final List<http.Request> requests = [];
+
+  /// Each frame's photo bytes, by frame id.
+  final Map<int, Uint8List> photos = {};
+  int _photoVersion = 0;
 
   /// When set, every request answers this status with an error body.
   int? failWith;
@@ -28,6 +34,7 @@ class FakeBackend {
         'setId': null,
         'xMm': null,
         'yMm': null,
+        'photoAssignedAt': null,
         ...frame,
       };
 
@@ -51,6 +58,9 @@ class FakeBackend {
       return _json({'error': 'Boom'}, failWith!);
     }
     final segments = request.url.pathSegments;
+    if (segments.length == 3 && segments[2] == 'photo') {
+      return _handlePhoto(request, int.parse(segments[1]));
+    }
     final body = request.body.isEmpty
         ? <String, dynamic>{}
         : jsonDecode(request.body) as Map<String, dynamic>;
@@ -100,7 +110,28 @@ class FakeBackend {
         return _json(frame, 200);
       case ('DELETE', 'frames'):
         frames.removeWhere((f) => f['id'] == id);
+        photos.remove(id);
         return http.Response('', 204);
+    }
+    return _json({'error': 'Not found'}, 404);
+  }
+
+  http.Response _handlePhoto(http.Request request, int id) {
+    final frame = frames.where((f) => f['id'] == id).firstOrNull;
+    if (frame == null) return _json({'error': 'Frame not found.'}, 404);
+    switch (request.method) {
+      case 'PUT':
+        photos[id] = request.bodyBytes;
+        frame['photoAssignedAt'] = '2026-12-02T10:00:00.${(++_photoVersion).toString().padLeft(3, '0')}Z';
+        return _json(frame, 200);
+      case 'GET':
+        final bytes = photos[id];
+        if (bytes == null) return _json({'error': 'This frame has no photo.'}, 404);
+        return http.Response.bytes(bytes, 200);
+      case 'DELETE':
+        photos.remove(id);
+        frame['photoAssignedAt'] = null;
+        return _json(frame, 200);
     }
     return _json({'error': 'Not found'}, 404);
   }

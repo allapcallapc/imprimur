@@ -3,11 +3,127 @@ import 'package:flutter/material.dart';
 import '../models/frame.dart';
 import '../models/frame_set.dart';
 import '../services/frame_service.dart';
+import '../services/photo_picker.dart';
 import '../widgets/frame_dialog.dart';
+import '../widgets/frame_photo.dart';
 
-// Frame create/edit/delete flows shared by the home and set screens. Each
-// returns true when something changed on the backend, so the caller knows
-// to reload. Errors are shown in a snackbar.
+// Frame create/edit/delete and photo flows shared by the home and set
+// screens. Each returns true when something changed on the backend, so the
+// caller knows to reload. Errors are shown in a snackbar.
+
+/// What tapping a frame opens: its photo (if any) and what can be done
+/// with it - choose or replace the photo, remove it, or edit the frame.
+Future<bool> showFrameActions(
+  BuildContext context,
+  FrameService service,
+  PhotoPicker picker,
+  List<FrameSet> sets,
+  Frame frame,
+) async {
+  final choice = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    builder: (context) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            title: Text(frame.name, style: Theme.of(context).textTheme.titleMedium),
+            subtitle: Text(frame.sizeLabel),
+          ),
+          if (frame.hasPhoto)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.4,
+                ),
+                // The frame's shape, so the preview shows roughly what will
+                // be visible in it (exact cropping comes with printing).
+                child: AspectRatio(
+                  aspectRatio: frame.widthMm / frame.heightMm,
+                  child: FramePhoto(frame: frame, load: service.photo),
+                ),
+              ),
+            ),
+          ListTile(
+            leading: const Icon(Icons.add_photo_alternate_outlined),
+            title: Text(frame.hasPhoto ? 'Replace photo' : 'Choose a photo'),
+            onTap: () => Navigator.pop(context, 'photo'),
+          ),
+          if (frame.hasPhoto)
+            ListTile(
+              leading: const Icon(Icons.hide_image_outlined),
+              title: const Text('Remove photo'),
+              onTap: () => Navigator.pop(context, 'remove-photo'),
+            ),
+          ListTile(
+            leading: const Icon(Icons.edit_outlined),
+            title: const Text('Edit frame'),
+            onTap: () => Navigator.pop(context, 'edit'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (!context.mounted) return false;
+  return switch (choice) {
+    'photo' => choosePhoto(context, service, picker, frame),
+    'remove-photo' => removePhoto(context, service, frame),
+    'edit' => editFrame(context, service, sets, frame),
+    _ => Future.value(false),
+  };
+}
+
+/// Picks a photo from the gallery and assigns it to [frame], replacing its
+/// photo. Shows a progress dialog while it uploads.
+Future<bool> choosePhoto(
+  BuildContext context,
+  FrameService service,
+  PhotoPicker picker,
+  Frame frame,
+) async {
+  final bytes = await picker.pick();
+  if (bytes == null || !context.mounted) return false;
+  final navigator = Navigator.of(context);
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => const PopScope(
+      canPop: false,
+      child: AlertDialog(
+        content: Row(
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(width: 20),
+            Expanded(child: Text('Uploading the photo…')),
+          ],
+        ),
+      ),
+    ),
+  );
+  try {
+    return await runWithSnackbar(context, () => service.setPhoto(frame.id, bytes));
+  } finally {
+    navigator.pop();
+  }
+}
+
+Future<bool> removePhoto(
+  BuildContext context,
+  FrameService service,
+  Frame frame,
+) async {
+  final confirmed = await confirm(
+    context,
+    title: 'Remove the photo from "${frame.name}"?',
+    message: 'The photo is deleted from Imprimur. The copy in your gallery is kept.',
+    action: 'Remove',
+  );
+  if (!confirmed || !context.mounted) return false;
+  return runWithSnackbar(context, () => service.removePhoto(frame.id));
+}
 
 Future<bool> createFrame(
   BuildContext context,

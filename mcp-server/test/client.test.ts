@@ -58,6 +58,7 @@ describe('ImprimurClient', () => {
     await client.addFrame({ name: 'Dog', widthMm: 200, heightMm: 250, unit: 'cm', setId: 2 });
     await client.updateFrame(3, { xMm: 10, yMm: 20 });
     expect(await client.deleteFrame(3)).toBeUndefined();
+    await client.removeFramePhoto(3);
     await client.listSets();
     await client.addSet('Wall');
     await client.renameSet(2, 'Hall');
@@ -67,6 +68,7 @@ describe('ImprimurClient', () => {
       { method: 'POST', path: '/frames', body: { name: 'Dog', widthMm: 200, heightMm: 250, unit: 'cm', setId: 2 } },
       { method: 'PATCH', path: '/frames/3', body: { xMm: 10, yMm: 20 } },
       { method: 'DELETE', path: '/frames/3', body: undefined },
+      { method: 'DELETE', path: '/frames/3/photo', body: undefined },
       { method: 'GET', path: '/sets', body: undefined },
       { method: 'POST', path: '/sets', body: { name: 'Wall' } },
       { method: 'PATCH', path: '/sets/2', body: { name: 'Hall' } },

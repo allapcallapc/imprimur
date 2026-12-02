@@ -12,7 +12,11 @@ const MAX_POSITION_MM = 20000;
 // without a position (placed to the right of the set's other frames).
 const AUTO_PLACE_GAP_MM = 50;
 
-const FRAME_COLUMNS = "id, name, width_mm, height_mm, unit, set_id, x_mm, y_mm";
+// Largest photo accepted: a full-resolution phone photo is well under this.
+const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
+
+const FRAME_COLUMNS =
+  "id, name, width_mm, height_mm, unit, set_id, x_mm, y_mm, photo_key, photo_content_type, photo_assigned_at";
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -25,7 +29,7 @@ app.use(
   cors({
     origin: "*",
     allowHeaders: ["Content-Type", "Authorization"],
-    allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   }),
 );
 app.use("*", requirePassphrase);
@@ -120,7 +124,34 @@ function toFrame(row: FrameRow): Frame {
     setId: row.set_id,
     xMm: row.x_mm,
     yMm: row.y_mm,
+    photoAssignedAt: row.photo_assigned_at,
   };
+}
+
+/** The image type of [bytes], read from its first bytes rather than
+ * trusting the client's Content-Type, or null if it isn't one of the
+ * formats a phone gallery produces (JPEG, PNG, WebP, HEIC/HEIF). */
+function sniffImageType(bytes: Uint8Array): string | null {
+  const ascii = (start: number, end: number) =>
+    String.fromCharCode(...bytes.subarray(start, end));
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (ascii(0, 8) === "\x89PNG\r\n\x1a\n") return "image/png";
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
+  if (ascii(4, 8) === "ftyp") {
+    const brand = ascii(8, 12);
+    if (["heic", "heix", "heim", "heis"].includes(brand)) return "image/heic";
+    if (["mif1", "msf1", "heif"].includes(brand)) return "image/heif";
+  }
+  return null;
+}
+
+async function findFrame(db: D1Database, id: number): Promise<FrameRow | null> {
+  return db
+    .prepare(`select ${FRAME_COLUMNS} from frames where id = ?`)
+    .bind(id)
+    .first<FrameRow>();
 }
 
 /** Where to put a frame added to [setId] without a position: to the right
@@ -244,10 +275,7 @@ app.patch("/frames/:id", async (c) => {
   const db = c.env.DB;
   const id = parseId(c.req.param("id"));
   if (id === null) return c.json({ error: "Frame not found." }, 404);
-  const current = await db
-    .prepare(`select ${FRAME_COLUMNS} from frames where id = ?`)
-    .bind(id)
-    .first<FrameRow>();
+  const current = await findFrame(db, id);
   if (!current) return c.json({ error: "Frame not found." }, 404);
   const body = await readBody(c);
 
@@ -287,14 +315,116 @@ app.patch("/frames/:id", async (c) => {
   return c.json(toFrame(row));
 });
 
+// Deleting a frame deletes its photo too.
 app.delete("/frames/:id", async (c) => {
   const id = parseId(c.req.param("id"));
   if (id === null) return c.json({ error: "Frame not found." }, 404);
-  const result = await c.env.DB.prepare("delete from frames where id = ?")
+  const deleted = await c.env.DB.prepare(
+    "delete from frames where id = ? returning photo_key",
+  )
     .bind(id)
-    .run();
-  if (!result.meta.changes) return c.json({ error: "Frame not found." }, 404);
+    .first<{ photo_key: string | null }>();
+  if (!deleted) return c.json({ error: "Frame not found." }, 404);
+  if (deleted.photo_key) await c.env.PHOTOS.delete(deleted.photo_key);
   return c.body(null, 204);
+});
+
+// --- Photos -----------------------------------------------------------------
+
+// Assigns a photo to a frame, replacing the one it had. The body is the
+// image file itself (JPEG, PNG, WebP or HEIC/HEIF), not JSON. Returns the
+// updated frame.
+app.put("/frames/:id/photo", async (c) => {
+  const db = c.env.DB;
+  const id = parseId(c.req.param("id"));
+  if (id === null) return c.json({ error: "Frame not found." }, 404);
+  const declaredLength = Number(c.req.header("Content-Length") ?? 0);
+  if (declaredLength > MAX_PHOTO_BYTES) return photoTooLarge(c);
+  const current = await findFrame(db, id);
+  if (!current) return c.json({ error: "Frame not found." }, 404);
+
+  const bytes = new Uint8Array(await c.req.arrayBuffer());
+  if (bytes.length > MAX_PHOTO_BYTES) return photoTooLarge(c);
+  if (bytes.length === 0) throw new BadRequest("The photo is empty.");
+  const contentType = sniffImageType(bytes);
+  if (!contentType) {
+    throw new BadRequest("The photo must be a JPEG, PNG, WebP or HEIC image.");
+  }
+
+  const key = `frames/${id}/${crypto.randomUUID()}`;
+  await c.env.PHOTOS.put(key, bytes, { httpMetadata: { contentType } });
+  // Only replaces the photo this request saw, so the object deleted below
+  // is never one another request just assigned.
+  const row = await db
+    .prepare(
+      `update frames set photo_key = ?, photo_content_type = ?,
+         photo_assigned_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       where id = ? and photo_key is ?
+       returning ${FRAME_COLUMNS}`,
+    )
+    .bind(key, contentType, id, current.photo_key)
+    .first<FrameRow>();
+  if (!row) {
+    // The frame was deleted, or given another photo, while this one
+    // uploaded.
+    await c.env.PHOTOS.delete(key);
+    return (await findFrame(db, id))
+      ? c.json({ error: "The frame's photo changed meanwhile. Try again." }, 409)
+      : c.json({ error: "Frame not found." }, 404);
+  }
+  if (current.photo_key) await c.env.PHOTOS.delete(current.photo_key);
+  return c.json(toFrame(row));
+});
+
+function photoTooLarge(c: { json: (body: unknown, status: 413) => Response }) {
+  return c.json(
+    { error: `The photo must be at most ${MAX_PHOTO_BYTES / 1024 / 1024} MB.` },
+    413,
+  );
+}
+
+// The frame's current photo, as the image file it was uploaded as.
+app.get("/frames/:id/photo", async (c) => {
+  const id = parseId(c.req.param("id"));
+  if (id === null) return c.json({ error: "Frame not found." }, 404);
+  const frame = await findFrame(c.env.DB, id);
+  if (!frame) return c.json({ error: "Frame not found." }, 404);
+  if (!frame.photo_key) return c.json({ error: "This frame has no photo." }, 404);
+  const object = await c.env.PHOTOS.get(frame.photo_key);
+  if (!object) return c.json({ error: "This frame has no photo." }, 404);
+  return c.body(object.body, 200, {
+    "Content-Type": frame.photo_content_type ?? "application/octet-stream",
+    "Content-Length": String(object.size),
+    // The URL stays the same when the photo changes: clients check
+    // photoAssignedAt rather than caching this response.
+    "Cache-Control": "private, no-store",
+  });
+});
+
+// Takes the photo out of a frame. Returns the updated frame.
+app.delete("/frames/:id/photo", async (c) => {
+  const id = parseId(c.req.param("id"));
+  if (id === null) return c.json({ error: "Frame not found." }, 404);
+  const db = c.env.DB;
+  const current = await findFrame(db, id);
+  if (!current) return c.json({ error: "Frame not found." }, 404);
+  if (!current.photo_key) return c.json(toFrame(current));
+  const row = await db
+    .prepare(
+      `update frames set photo_key = null, photo_content_type = null,
+         photo_assigned_at = null
+       where id = ? and photo_key = ?
+       returning ${FRAME_COLUMNS}`,
+    )
+    .bind(id, current.photo_key)
+    .first<FrameRow>();
+  if (!row) {
+    return (await findFrame(db, id))
+      ? c.json({ error: "The frame's photo changed meanwhile. Try again." }, 409)
+      : c.json({ error: "Frame not found." }, 404);
+  }
+  await c.env.PHOTOS.delete(current.photo_key);
+  return c.json(toFrame(row));
 });
 
 export default app;

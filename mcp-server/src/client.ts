@@ -17,6 +17,8 @@ export interface Frame {
   setId: number | null;
   xMm: number | null;
   yMm: number | null;
+  /** When the frame's current photo was assigned (ISO 8601), or null. */
+  photoAssignedAt: string | null;
 }
 
 export interface FrameSet {
@@ -139,6 +141,12 @@ export class ImprimurClient {
 
   deleteFrame(id: number): Promise<void> {
     return this.request('DELETE', `/frames/${id}`, 'Could not delete the frame.');
+  }
+
+  /** Takes the photo out of a frame; returns the frame. (Photos are
+   * assigned from the app, which uploads the image itself.) */
+  removeFramePhoto(id: number): Promise<Frame> {
+    return this.request('DELETE', `/frames/${id}/photo`, 'Could not remove the photo.');
   }
 
   // --- Sets -----------------------------------------------------------------

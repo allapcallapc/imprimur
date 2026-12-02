@@ -37,7 +37,7 @@ enum LengthUnit {
 
 /// One picture frame on the user's wall: its outer size, and - when it's
 /// hung in a [FrameSet] - where it sits in that set (millimetres from the
-/// set's top-left corner).
+/// set's top-left corner). It may hold a photo (see [photoAssignedAt]).
 class Frame {
   const Frame({
     required this.id,
@@ -48,6 +48,7 @@ class Frame {
     this.setId,
     this.xMm,
     this.yMm,
+    this.photoAssignedAt,
   });
 
   final int id;
@@ -58,6 +59,14 @@ class Frame {
   final int? setId;
   final double? xMm;
   final double? yMm;
+
+  /// When the frame's current photo was assigned (an ISO 8601 timestamp
+  /// from the backend), or null when it has no photo. A new photo always
+  /// gets a new value, so it also tells whether a downloaded photo is still
+  /// the current one.
+  final String? photoAssignedAt;
+
+  bool get hasPhoto => photoAssignedAt != null;
 
   String get sizeLabel => unit.formatSize(widthMm, heightMm);
 
@@ -70,6 +79,7 @@ class Frame {
         setId: (json['setId'] as num?)?.toInt(),
         xMm: (json['xMm'] as num?)?.toDouble(),
         yMm: (json['yMm'] as num?)?.toDouble(),
+        photoAssignedAt: json['photoAssignedAt'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -81,6 +91,7 @@ class Frame {
         'setId': setId,
         'xMm': xMm,
         'yMm': yMm,
+        'photoAssignedAt': photoAssignedAt,
       };
 
   /// This frame moved to ([xMm], [yMm]) in its set.
@@ -93,6 +104,7 @@ class Frame {
         setId: setId,
         xMm: xMm,
         yMm: yMm,
+        photoAssignedAt: photoAssignedAt,
       );
 }
 

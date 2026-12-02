@@ -14,7 +14,8 @@ const fromMm = (mm: number, unit: Unit): number => round(mm / MM_PER_UNIT[unit])
  * A frame as tools show it: lengths in the frame's own unit (the one its
  * size was entered in), so "8 x 10 in" reads as 8 and 10, not 203.2/254 mm.
  * x/y are the frame's top-left corner, measured from its set's top-left
- * corner; null when the frame isn't in a set.
+ * corner; null when the frame isn't in a set. photoAssignedAt says when
+ * the frame's current photo was assigned (null: no photo).
  */
 export function describeFrame(frame: Frame) {
   return {
@@ -26,6 +27,7 @@ export function describeFrame(frame: Frame) {
     setId: frame.setId,
     x: frame.xMm === null ? null : fromMm(frame.xMm, frame.unit),
     y: frame.yMm === null ? null : fromMm(frame.yMm, frame.unit),
+    photoAssignedAt: frame.photoAssignedAt ?? null,
   };
 }
 
@@ -127,8 +129,8 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
     {
       title: 'List frames',
       description:
-        'Lists every picture frame, sorted by name, with its outer size and unit, its set (setId, or null) and ' +
-        'its position in that set.',
+        'Lists every picture frame, sorted by name, with its outer size and unit, its set (setId, or null), ' +
+        'its position in that set, and when its current photo was assigned (photoAssignedAt, null: no photo).',
       annotations: { readOnlyHint: true },
     },
     async () => run(async () => (await client.listFrames()).map(describeFrame)),
@@ -225,5 +227,20 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
         await client.deleteFrame(frameId);
         return { deleted: frameId };
       }),
+  );
+
+  // --- Photos ---------------------------------------------------------------
+  // Photos are assigned in the app (it uploads the image from the phone);
+  // here they can only be seen (photoAssignedAt) and taken out.
+
+  server.registerTool(
+    'remove_frame_photo',
+    {
+      title: 'Remove frame photo',
+      description: 'Takes the photo out of a frame (the photo is deleted; the frame is kept). Returns the frame.',
+      inputSchema: { frameId: id('frame') },
+      annotations: { destructiveHint: true },
+    },
+    async ({ frameId }) => run(async () => describeFrame(await client.removeFramePhoto(frameId))),
   );
 }
