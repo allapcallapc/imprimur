@@ -123,7 +123,14 @@ class _CoverResizedImage extends ImageProvider<_CoverResizedImage> {
       buffer,
       getTargetSize: (photoWidth, photoHeight) {
         if (width <= 0 || height <= 0) return ui.TargetImageSize();
-        final scale = math.min(1.0, math.max(width / photoWidth, height / photoHeight));
+        // Phone photos are often stored sideways with a flag to rotate them
+        // on display, and these sizes may be the stored ones. So: the
+        // photo's shorter side covers the box's longer side, which covers
+        // the box whichever way the photo ends up turned.
+        final scale = math.min(
+          1.0,
+          math.max(width, height) / math.min(photoWidth, photoHeight),
+        );
         return ui.TargetImageSize(width: (photoWidth * scale).ceil());
       },
     );

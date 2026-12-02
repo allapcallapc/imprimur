@@ -42,9 +42,12 @@ Future<bool> showFrameActions(
                 ),
                 // The frame's shape, so the preview shows roughly what will
                 // be visible in it (exact cropping comes with printing).
-                child: AspectRatio(
-                  aspectRatio: frame.widthMm / frame.heightMm,
-                  child: FramePhoto(frame: frame, load: service.photo),
+                // Centred so a tall frame can be narrower than the sheet.
+                child: Center(
+                  child: AspectRatio(
+                    aspectRatio: frame.widthMm / frame.heightMm,
+                    child: FramePhoto(frame: frame, load: service.photo),
+                  ),
                 ),
               ),
             ),
@@ -99,7 +102,8 @@ Future<bool> choosePhoto(
   }
   if (picked == null || !context.mounted) return false;
   final bytes = picked;
-  final navigator = Navigator.of(context);
+  // showDialog uses the root navigator, so close the dialog on that one.
+  final navigator = Navigator.of(context, rootNavigator: true);
   showDialog<void>(
     context: context,
     barrierDismissible: false,

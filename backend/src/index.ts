@@ -420,11 +420,18 @@ function photoTooLarge(c: { json: (body: unknown, status: 413) => Response }) {
 app.get("/frames/:id/photo", async (c) => {
   const id = parseId(c.req.param("id"));
   if (id === null) return c.json({ error: "Frame not found." }, 404);
-  const frame = await findFrame(c.env.DB, id);
-  if (!frame) return c.json({ error: "Frame not found." }, 404);
-  if (!frame.photo_key) return c.json({ error: "This frame has no photo." }, 404);
-  const object = await c.env.PHOTOS.get(frame.photo_key);
-  if (!object) return c.json({ error: "This frame has no photo." }, 404);
+  // If the photo is replaced between reading its key and fetching it, the
+  // old object may already be deleted: look the frame up again and fetch
+  // its new photo rather than answer that it has none.
+  let frame: FrameRow | null = null;
+  let object: R2ObjectBody | null = null;
+  for (let attempt = 0; attempt < 2 && !object; attempt++) {
+    frame = await findFrame(c.env.DB, id);
+    if (!frame) return c.json({ error: "Frame not found." }, 404);
+    if (!frame.photo_key) return c.json({ error: "This frame has no photo." }, 404);
+    object = await c.env.PHOTOS.get(frame.photo_key);
+  }
+  if (!frame || !object) return c.json({ error: "This frame's photo is missing." }, 404);
   return c.body(object.body, 200, {
     "Content-Type": frame.photo_content_type ?? "application/octet-stream",
     "Content-Length": String(object.size),

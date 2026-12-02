@@ -272,6 +272,20 @@ void main() {
     expect(find.text('Uploading the photo…'), findsNothing);
   });
 
+  testWidgets('the menu previews the photo in the frame\'s shape, even a tall one', (tester) async {
+    final backend = FakeBackend(frames: [
+      {'id': 1, 'name': 'Tall', 'widthMm': 200.0, 'heightMm': 600.0, 'photoAssignedAt': '2026-12-01T10:00:00.000Z'},
+    ]);
+    backend.photos[1] = onePixelPng;
+    await pumpHome(tester, backend);
+
+    await tester.tap(find.text('Tall'));
+    await tester.pumpAndSettle();
+
+    final preview = tester.getSize(find.byKey(const ValueKey('photo-1')).last);
+    expect(preview.width / preview.height, closeTo(200 / 600, 0.01));
+  });
+
   testWidgets('says so when the gallery can\'t be opened', (tester) async {
     final backend = FakeBackend(frames: [
       {'id': 1, 'name': 'Loose'},
