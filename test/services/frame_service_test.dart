@@ -193,7 +193,9 @@ void main() {
 
       expect(
         service.setPhoto(1, Uint8List(FrameService.maxPhotoBytes + 1)),
-        throwsA(isA<FrameServiceException>().having((e) => e.statusCode, 'statusCode', 413)),
+        throwsA(isA<FrameServiceException>()
+            .having((e) => e.statusCode, 'statusCode', 413)
+            .having((e) => e.message, 'message', 'The photo must be at most 25 MB.')),
       );
     });
 
@@ -225,6 +227,44 @@ void main() {
 
       await expectLater(service.photo(frame), throwsA(isA<FrameServiceException>()));
       expect(await service.photo(frame), [7]);
+    });
+
+    /// A service whose photo downloads are 6 bytes each, counted per frame.
+    ({FrameService service, Map<int, int> downloads}) countingService({int cacheBytes = 12}) {
+      final downloads = <int, int>{};
+      final client = MockClient((request) async {
+        if (request.method == 'DELETE') return http.Response('', 204);
+        final id = int.parse(request.url.pathSegments[1]);
+        downloads[id] = (downloads[id] ?? 0) + 1;
+        return http.Response.bytes(List.filled(6, id), 200);
+      });
+      return (
+        service: FrameService(connection: connection, httpClient: client, photoCacheBytes: cacheBytes),
+        downloads: downloads,
+      );
+    }
+
+    Frame photoFrame(int id) => Frame.fromJson({...frameJson(id), 'photoAssignedAt': 't1'});
+
+    test('photo keeps only about photoCacheBytes, dropping the least recently used', () async {
+      final (:service, :downloads) = countingService();
+      await service.photo(photoFrame(1));
+      await service.photo(photoFrame(2));
+      await service.photo(photoFrame(1)); // 1 is now the most recently used.
+      await service.photo(photoFrame(3)); // 18 bytes > 12: drops 2.
+
+      await service.photo(photoFrame(1));
+      expect(downloads[1], 1);
+      await service.photo(photoFrame(2));
+      expect(downloads[2], 2);
+    });
+
+    test('deleteFrame drops the frame\'s photo', () async {
+      final (:service, :downloads) = countingService();
+      await service.photo(photoFrame(1));
+      await service.deleteFrame(1);
+      await service.photo(photoFrame(1));
+      expect(downloads[1], 2);
     });
 
     test('removePhoto DELETEs it and returns the frame', () async {

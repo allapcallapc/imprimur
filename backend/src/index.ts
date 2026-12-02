@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { requirePassphrase } from "./auth";
 import type { Bindings, Frame, FrameRow, FrameSet, Unit } from "./types";
@@ -129,8 +129,9 @@ function toFrame(row: FrameRow): Frame {
 }
 
 /** The image type of [bytes], read from its first bytes rather than
- * trusting the client's Content-Type, or null if it isn't one of the
- * formats a phone gallery produces (JPEG, PNG, WebP, HEIC/HEIF). */
+ * trusting the client's Content-Type: one of the formats the app can show
+ * everywhere (JPEG, PNG, WebP), "heif" for HEIC/HEIF (recognised only to
+ * reject it with a clear message), or null for anything else. */
 function sniffImageType(bytes: Uint8Array): string | null {
   const ascii = (start: number, end: number) =>
     String.fromCharCode(...bytes.subarray(start, end));
@@ -141,10 +142,25 @@ function sniffImageType(bytes: Uint8Array): string | null {
   if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
   if (ascii(4, 8) === "ftyp") {
     const brand = ascii(8, 12);
-    if (["heic", "heix", "heim", "heis"].includes(brand)) return "image/heic";
-    if (["mif1", "msf1", "heif"].includes(brand)) return "image/heif";
+    const heifBrands = ["heic", "heix", "heim", "heis", "mif1", "msf1", "heif"];
+    if (heifBrands.includes(brand)) return "heif";
   }
   return null;
+}
+
+/** Deletes a photo's R2 object without making the request wait for it or
+ * fail because of it: by the time this runs, no frame row points at the
+ * object any more, so a failed delete only leaves an unused object behind
+ * (logged) - the request itself has succeeded. */
+function deletePhotoLater(
+  c: Context<{ Bindings: Bindings }>,
+  key: string,
+): void {
+  c.executionCtx.waitUntil(
+    c.env.PHOTOS.delete(key).catch((error: unknown) => {
+      console.error(`Could not delete photo object ${key}:`, error);
+    }),
+  );
 }
 
 async function findFrame(db: D1Database, id: number): Promise<FrameRow | null> {
@@ -325,21 +341,25 @@ app.delete("/frames/:id", async (c) => {
     .bind(id)
     .first<{ photo_key: string | null }>();
   if (!deleted) return c.json({ error: "Frame not found." }, 404);
-  if (deleted.photo_key) await c.env.PHOTOS.delete(deleted.photo_key);
+  if (deleted.photo_key) deletePhotoLater(c, deleted.photo_key);
   return c.body(null, 204);
 });
 
 // --- Photos -----------------------------------------------------------------
 
 // Assigns a photo to a frame, replacing the one it had. The body is the
-// image file itself (JPEG, PNG, WebP or HEIC/HEIF), not JSON. Returns the
-// updated frame.
+// image file itself (JPEG, PNG or WebP), not JSON, and must state its size
+// (Content-Length) so an oversized upload is refused before it's read.
+// Returns the updated frame.
 app.put("/frames/:id/photo", async (c) => {
   const db = c.env.DB;
   const id = parseId(c.req.param("id"));
   if (id === null) return c.json({ error: "Frame not found." }, 404);
-  const declaredLength = Number(c.req.header("Content-Length") ?? 0);
-  if (declaredLength > MAX_PHOTO_BYTES) return photoTooLarge(c);
+  const lengthHeader = c.req.header("Content-Length");
+  if (lengthHeader === undefined || !/^\d+$/.test(lengthHeader)) {
+    return c.json({ error: "The upload must state its size (Content-Length)." }, 411);
+  }
+  if (Number(lengthHeader) > MAX_PHOTO_BYTES) return photoTooLarge(c);
   const current = await findFrame(db, id);
   if (!current) return c.json({ error: "Frame not found." }, 404);
 
@@ -347,32 +367,45 @@ app.put("/frames/:id/photo", async (c) => {
   if (bytes.length > MAX_PHOTO_BYTES) return photoTooLarge(c);
   if (bytes.length === 0) throw new BadRequest("The photo is empty.");
   const contentType = sniffImageType(bytes);
+  if (contentType === "heif") {
+    // Browsers other than Safari, and older Android, can't show HEIC.
+    throw new BadRequest(
+      "HEIC photos aren't supported yet. Choose a JPEG, or set your camera to save JPEG.",
+    );
+  }
   if (!contentType) {
-    throw new BadRequest("The photo must be a JPEG, PNG, WebP or HEIC image.");
+    throw new BadRequest("The photo must be a JPEG, PNG or WebP image.");
   }
 
   const key = `frames/${id}/${crypto.randomUUID()}`;
   await c.env.PHOTOS.put(key, bytes, { httpMetadata: { contentType } });
   // Only replaces the photo this request saw, so the object deleted below
   // is never one another request just assigned.
-  const row = await db
-    .prepare(
-      `update frames set photo_key = ?, photo_content_type = ?,
-         photo_assigned_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-       where id = ? and photo_key is ?
-       returning ${FRAME_COLUMNS}`,
-    )
-    .bind(key, contentType, id, current.photo_key)
-    .first<FrameRow>();
+  let row: FrameRow | null;
+  try {
+    row = await db
+      .prepare(
+        `update frames set photo_key = ?, photo_content_type = ?,
+           photo_assigned_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         where id = ? and photo_key is ?
+         returning ${FRAME_COLUMNS}`,
+      )
+      .bind(key, contentType, id, current.photo_key)
+      .first<FrameRow>();
+  } catch (error) {
+    // Nothing points at the new object: don't leave it behind.
+    deletePhotoLater(c, key);
+    throw error;
+  }
   if (!row) {
     // The frame was deleted, or given another photo, while this one
     // uploaded.
-    await c.env.PHOTOS.delete(key);
+    deletePhotoLater(c, key);
     return (await findFrame(db, id))
       ? c.json({ error: "The frame's photo changed meanwhile. Try again." }, 409)
       : c.json({ error: "Frame not found." }, 404);
   }
-  if (current.photo_key) await c.env.PHOTOS.delete(current.photo_key);
+  if (current.photo_key) deletePhotoLater(c, current.photo_key);
   return c.json(toFrame(row));
 });
 
@@ -423,7 +456,7 @@ app.delete("/frames/:id/photo", async (c) => {
       ? c.json({ error: "The frame's photo changed meanwhile. Try again." }, 409)
       : c.json({ error: "Frame not found." }, 404);
   }
-  await c.env.PHOTOS.delete(current.photo_key);
+  deletePhotoLater(c, current.photo_key);
   return c.json(toFrame(row));
 });
 

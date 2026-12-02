@@ -8,11 +8,15 @@ class FakePhotoPicker extends PhotoPicker {
   FakePhotoPicker([this.next]);
 
   Uint8List? next;
+
+  /// When set, picking throws this instead (e.g. access denied).
+  Object? error;
   int opened = 0;
 
   @override
   Future<Uint8List?> pick() async {
     opened++;
+    if (error != null) throw error!;
     return next;
   }
 }

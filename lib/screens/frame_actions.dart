@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models/frame.dart';
@@ -84,8 +85,20 @@ Future<bool> choosePhoto(
   PhotoPicker picker,
   Frame frame,
 ) async {
-  final bytes = await picker.pick();
-  if (bytes == null || !context.mounted) return false;
+  final Uint8List? picked;
+  try {
+    picked = await picker.pick();
+  } catch (e) {
+    // E.g. photo access denied, or the file can't be read.
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open your photos: $e')),
+      );
+    }
+    return false;
+  }
+  if (picked == null || !context.mounted) return false;
+  final bytes = picked;
   final navigator = Navigator.of(context);
   showDialog<void>(
     context: context,

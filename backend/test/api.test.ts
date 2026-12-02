@@ -409,10 +409,30 @@ describe("photos", () => {
     expect((await api("DELETE", `/frames/${frame.id}/photo`)).status).toBe(200);
   });
 
-  test("accepts HEIC, the format many phones shoot in", async () => {
+  test("rejects HEIC with a clear message, since the app can't show it everywhere", async () => {
     const frame = await createFrame({ name: "Heic" });
-    expect((await putPhoto(frame.id, HEIC)).status).toBe(200);
-    expect((await getPhoto(frame.id)).headers.get("Content-Type")).toBe("image/heic");
+    const res = await putPhoto(frame.id, HEIC);
+    expect(res.status).toBe(400);
+    expect((await json<{ error: string }>(res)).error).toMatch(/HEIC/);
+    expect((await getPhoto(frame.id)).status).toBe(404);
+  });
+
+  test("refuses an upload that doesn't state its size", async () => {
+    const frame = await createFrame({ name: "Chunked" });
+    // A streamed body is sent chunked, without Content-Length.
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(JPEG);
+        controller.close();
+      },
+    });
+    const res = await fetch(`${BASE_URL}/frames/${frame.id}/photo`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${PASSPHRASE}` },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    expect(res.status).toBe(411);
   });
 
   test("rejects a file that isn't an image, and an empty one", async () => {

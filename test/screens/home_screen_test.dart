@@ -272,6 +272,22 @@ void main() {
     expect(find.text('Uploading the photo…'), findsNothing);
   });
 
+  testWidgets('says so when the gallery can\'t be opened', (tester) async {
+    final backend = FakeBackend(frames: [
+      {'id': 1, 'name': 'Loose'},
+    ]);
+    final picker = FakePhotoPicker()..error = Exception('photo access denied');
+    await pumpHome(tester, backend, picker: picker);
+
+    await tester.tap(find.text('Loose'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Choose a photo'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Could not open your photos'), findsOneWidget);
+    expect(backend.requestsTo('PUT', '/frames/1/photo'), isEmpty);
+  });
+
   testWidgets('disconnects from the menu', (tester) async {
     await pumpHome(tester, FakeBackend());
 

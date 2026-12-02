@@ -119,12 +119,19 @@ A frame can hold one photo. The image itself is stored in an R2 bucket
 (`PHOTOS` binding, one bucket per environment - see
 `backend/wrangler.toml.example`), never in D1: the frame row only keeps its
 R2 key, image type and `photo_assigned_at` (migration 0003). The bucket is
-private; the app uploads (`PUT`, the raw image bytes, up to 25 MB, type
-sniffed from the bytes) and downloads (`GET`) through the Worker like any
-other route, behind the passphrase. Every new photo gets a new key, and
-the old object is deleted once it's replaced, removed, or its frame is
-deleted. The API exposes only `photoAssignedAt`, which changes with every
-photo, so `FrameService.photo` caches downloads by it.
+private; the app uploads (`PUT`, the raw image bytes with a
+`Content-Length`, up to 25 MB) and downloads (`GET`) through the Worker
+like any other route, behind the passphrase. The type is sniffed from the
+bytes: JPEG, PNG or WebP. HEIC is refused with a clear message because most
+browsers and older Android can't show it (converting it on the phone is a
+possible later step). Every new photo gets a new key, and the old object
+is deleted in the background (`waitUntil`) once it's replaced, removed, or
+its frame is deleted, so an R2 hiccup never fails a request whose database
+change already happened. The API exposes only `photoAssignedAt`, which
+changes with every photo: `FrameService.photo` caches downloads by it, in
+a least-recently-used cache capped at about 64 MB, and `FramePhoto`
+requests a photo once per photo, not on every rebuild (the wall rebuilds
+on every drag movement), decoding it only as large as it's drawn.
 
 In the app, tapping a frame (home list or set wall) opens its menu
 (`showFrameActions` in `lib/screens/frame_actions.dart`): choose/replace
