@@ -218,6 +218,21 @@ void main() {
       expect(downloads, 2);
     });
 
+    test('a newer photo than asked for is cached as the version it is', () async {
+      var downloads = 0;
+      final client = MockClient((request) async {
+        downloads++;
+        // The frame list said t1, but the photo was replaced since: t2.
+        return http.Response.bytes([9], 200, headers: {'x-photo-assigned-at': 't2'});
+      });
+      final service = FrameService(connection: connection, httpClient: client);
+
+      expect(await service.photo(Frame.fromJson(withPhoto('t1'))), [9]);
+      // After a refresh the frame says t2: already downloaded.
+      expect(await service.photo(Frame.fromJson(withPhoto('t2'))), [9]);
+      expect(downloads, 1);
+    });
+
     test('a failed download is retried next time', () async {
       var attempts = 0;
       final client = MockClient((request) async =>

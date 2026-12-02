@@ -81,6 +81,8 @@ class _FramePhotoState extends State<FramePhoto> {
             key: ValueKey('photo-${widget.frame.id}'),
             image: _CoverResizedImage(
               bytes,
+              frameId: widget.frame.id,
+              photoAssignedAt: widget.frame.photoAssignedAt!,
               // Whole pixels, so tiny layout differences don't decode again.
               width: constraints.hasBoundedWidth ? (constraints.maxWidth * dpr).ceilToDouble() : 0,
               height: constraints.hasBoundedHeight ? (constraints.maxHeight * dpr).ceilToDouble() : 0,
@@ -101,20 +103,33 @@ class _FramePhotoState extends State<FramePhoto> {
 /// by the box alone would blur a photo whose shape differs from it (a
 /// landscape photo covering a portrait box is drawn wider than the box).
 /// A 0 side means unknown: the photo is decoded at full size.
-@immutable
-class _CoverResizedImage extends ImageProvider<_CoverResizedImage> {
-  const _CoverResizedImage(this.bytes, {required this.width, required this.height});
+///
+/// Flutter's image cache keeps its keys (up to 1000 of them) for as long as
+/// their decoded image is cached, so the key ([_PhotoImageKey]) names the
+/// photo - frame, photo version, size - rather than holding its
+/// full-resolution bytes: those would otherwise stay in memory long after
+/// FrameService's cache dropped them.
+class _CoverResizedImage extends ImageProvider<_PhotoImageKey> {
+  const _CoverResizedImage(
+    this.bytes, {
+    required this.frameId,
+    required this.photoAssignedAt,
+    required this.width,
+    required this.height,
+  });
 
   final Uint8List bytes;
+  final int frameId;
+  final String photoAssignedAt;
   final double width;
   final double height;
 
   @override
-  Future<_CoverResizedImage> obtainKey(ImageConfiguration configuration) =>
-      SynchronousFuture(this);
+  Future<_PhotoImageKey> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(_PhotoImageKey(frameId, photoAssignedAt, width, height));
 
   @override
-  ImageStreamCompleter loadImage(_CoverResizedImage key, ImageDecoderCallback decode) =>
+  ImageStreamCompleter loadImage(_PhotoImageKey key, ImageDecoderCallback decode) =>
       MultiFrameImageStreamCompleter(codec: _decode(decode), scale: 1);
 
   Future<ui.Codec> _decode(ImageDecoderCallback decode) async {
@@ -136,13 +151,27 @@ class _CoverResizedImage extends ImageProvider<_CoverResizedImage> {
     );
   }
 
+}
+
+/// Which decoded photo a [_CoverResizedImage] is: a frame's photo (by its
+/// photoAssignedAt, which changes with every new photo) at one size.
+@immutable
+class _PhotoImageKey {
+  const _PhotoImageKey(this.frameId, this.photoAssignedAt, this.width, this.height);
+
+  final int frameId;
+  final String photoAssignedAt;
+  final double width;
+  final double height;
+
   @override
   bool operator ==(Object other) =>
-      other is _CoverResizedImage &&
-      identical(other.bytes, bytes) &&
+      other is _PhotoImageKey &&
+      other.frameId == frameId &&
+      other.photoAssignedAt == photoAssignedAt &&
       other.width == width &&
       other.height == height;
 
   @override
-  int get hashCode => Object.hash(identityHashCode(bytes), width, height);
+  int get hashCode => Object.hash(frameId, photoAssignedAt, width, height);
 }

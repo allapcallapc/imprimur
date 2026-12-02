@@ -161,18 +161,27 @@ class FrameService {
       _photos[id] = cached; // Now the most recently used.
       return cached.bytes;
     }
-    final entry = _CachedPhoto(assignedAt, _downloadPhoto(id));
-    _photos[id] = entry;
-    entry.bytes.then<void>(
-      (bytes) {
-        if (!identical(_photos[id], entry)) return;
-        entry.size = bytes.length;
-        _evictPhotos(keep: id);
+    late final _CachedPhoto entry;
+    final bytes = _downloadPhoto(id).then(
+      (d) {
+        if (identical(_photos[id], entry)) {
+          // The backend sends the frame's current photo: if [frame] was
+          // out of date, that's a newer one than asked for - file it under
+          // the version it is, so the next request for that version finds
+          // it.
+          if (d.assignedAt != null) entry.assignedAt = d.assignedAt!;
+          entry.size = d.bytes.length;
+          _evictPhotos(keep: id);
+        }
+        return d.bytes;
       },
-      onError: (Object _) {
+      onError: (Object error, StackTrace stackTrace) {
         if (identical(_photos[id], entry)) _photos.remove(id);
+        Error.throwWithStackTrace(error, stackTrace);
       },
     );
+    entry = _CachedPhoto(assignedAt, bytes);
+    _photos[id] = entry;
     return entry.bytes;
   }
 
@@ -190,13 +199,19 @@ class FrameService {
     }
   }
 
-  Future<Uint8List> _downloadPhoto(int id) async {
+  /// Frame [id]'s current photo, and which one it is (its photoAssignedAt,
+  /// from the X-Photo-Assigned-At header; null if the backend didn't say).
+  Future<({Uint8List bytes, String? assignedAt})> _downloadPhoto(int id) async {
     final response = await _httpClient.get(
       _uri('/frames/$id/photo'),
       headers: _connection.authHeaders,
     );
     _check(response, 200, 'Could not load the photo.');
-    return response.bodyBytes;
+    final assignedAt = response.headers['x-photo-assigned-at'];
+    return (
+      bytes: response.bodyBytes,
+      assignedAt: assignedAt == null || assignedAt.isEmpty ? null : assignedAt,
+    );
   }
 
   // --- Sets -----------------------------------------------------------------
@@ -267,7 +282,8 @@ class FrameService {
 class _CachedPhoto {
   _CachedPhoto(this.assignedAt, this.bytes);
 
-  final String assignedAt;
+  /// Which photo this is: the frame's photoAssignedAt.
+  String assignedAt;
   final Future<Uint8List> bytes;
 
   /// Bytes held once downloaded; 0 while downloading.

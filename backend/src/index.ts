@@ -30,6 +30,8 @@ app.use(
     origin: "*",
     allowHeaders: ["Content-Type", "Authorization"],
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    // Lets the web app read which photo GET /frames/:id/photo sent.
+    exposeHeaders: ["X-Photo-Assigned-At"],
   }),
 );
 app.use("*", requirePassphrase);
@@ -438,6 +440,9 @@ app.get("/frames/:id/photo", async (c) => {
     // The URL stays the same when the photo changes: clients check
     // photoAssignedAt rather than caching this response.
     "Cache-Control": "private, no-store",
+    // Which photo this is: the frame's photoAssignedAt, so a client whose
+    // frame list is out of date knows it got a newer photo.
+    "X-Photo-Assigned-At": frame.photo_assigned_at ?? "",
   });
 });
 

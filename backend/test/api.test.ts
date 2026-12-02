@@ -389,6 +389,7 @@ describe("photos", () => {
     let photo = await getPhoto(frame.id);
     expect(photo.status).toBe(200);
     expect(photo.headers.get("Content-Type")).toBe("image/jpeg");
+    expect(photo.headers.get("X-Photo-Assigned-At")).toBe(withPhoto.photoAssignedAt);
     expect(new Uint8Array(await photo.arrayBuffer())).toEqual(JPEG);
 
     const replaced = await json<FrameJson>(await putPhoto(frame.id, PNG));
