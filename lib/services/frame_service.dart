@@ -128,8 +128,11 @@ class FrameService {
     final frame = Frame.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
     // No need to download what was just uploaded.
     _photos.remove(id);
-    _photos[id] = _CachedPhoto(frame.photoAssignedAt!, Future.value(bytes))
-      ..size = bytes.length;
+    final assignedAt = frame.photoAssignedAt!;
+    _photos[id] = _CachedPhoto(
+      assignedAt,
+      Future.value((bytes: bytes, assignedAt: assignedAt)),
+    )..size = bytes.length;
     _evictPhotos(keep: id);
     return frame;
   }
@@ -145,19 +148,23 @@ class FrameService {
     return Frame.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
-  /// The image bytes of [frame]'s photo (it must have one). Downloaded once
-  /// per photo: asking again returns the same future, until the frame gets
+  /// [frame]'s photo (it must have one): its bytes, and which photo they
+  /// are - the backend always sends the frame's current photo, which is
+  /// newer than [frame]'s if [frame] is out of date. Downloaded once per
+  /// photo: asking again returns the same future, until the frame gets
   /// another photo or the photo is dropped from the cache (see
   /// [photoCacheBytes]). A failed download is retried on the next call -
   /// FramePhoto calls this once per photo, not on every rebuild.
-  Future<Uint8List> photo(Frame frame) {
+  Future<PhotoData> photo(Frame frame) {
     final assignedAt = frame.photoAssignedAt;
     if (assignedAt == null) {
       throw ArgumentError('Frame ${frame.id} has no photo.');
     }
     final id = frame.id;
     final cached = _photos.remove(id);
-    if (cached != null && cached.assignedAt == assignedAt) {
+    // A cached photo newer than asked for (photoAssignedAt timestamps sort
+    // in time order) is what downloading again would return anyway.
+    if (cached != null && cached.assignedAt.compareTo(assignedAt) >= 0) {
       _photos[id] = cached; // Now the most recently used.
       return cached.bytes;
     }
@@ -173,7 +180,7 @@ class FrameService {
           entry.size = d.bytes.length;
           _evictPhotos(keep: id);
         }
-        return d.bytes;
+        return (bytes: d.bytes, assignedAt: d.assignedAt ?? assignedAt);
       },
       onError: (Object error, StackTrace stackTrace) {
         if (identical(_photos[id], entry)) _photos.remove(id);
@@ -284,7 +291,7 @@ class _CachedPhoto {
 
   /// Which photo this is: the frame's photoAssignedAt.
   String assignedAt;
-  final Future<Uint8List> bytes;
+  final Future<PhotoData> bytes;
 
   /// Bytes held once downloaded; 0 while downloading.
   int size = 0;

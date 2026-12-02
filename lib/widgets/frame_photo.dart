@@ -7,8 +7,8 @@ import 'package:flutter/material.dart';
 import '../models/frame.dart';
 import '../theme/app_colors.dart';
 
-/// Loads a frame's photo bytes - FrameService.photo, which caches them.
-typedef PhotoLoader = Future<Uint8List> Function(Frame frame);
+/// Loads a frame's photo - FrameService.photo, which caches it.
+typedef PhotoLoader = Future<PhotoData> Function(Frame frame);
 
 /// [frame]'s photo, filling the space it's given (cropped to fit, centred).
 /// Shows a placeholder while it downloads and an icon if it can't be
@@ -29,7 +29,7 @@ class FramePhoto extends StatefulWidget {
 }
 
 class _FramePhotoState extends State<FramePhoto> {
-  late Future<Uint8List> _bytes;
+  late Future<PhotoData> _photo;
   bool _failed = false;
 
   @override
@@ -50,10 +50,10 @@ class _FramePhotoState extends State<FramePhoto> {
 
   void _request() {
     _failed = false;
-    final bytes = widget.load(widget.frame);
-    _bytes = bytes;
-    bytes.then<void>((_) {}, onError: (Object _) {
-      if (identical(_bytes, bytes)) _failed = true;
+    final photo = widget.load(widget.frame);
+    _photo = photo;
+    photo.then<void>((_) {}, onError: (Object _) {
+      if (identical(_photo, photo)) _failed = true;
     });
   }
 
@@ -70,19 +70,22 @@ class _FramePhotoState extends State<FramePhoto> {
       ],
     );
     return LayoutBuilder(
-      builder: (context, constraints) => FutureBuilder<Uint8List>(
-        future: _bytes,
+      builder: (context, constraints) => FutureBuilder<PhotoData>(
+        future: _photo,
         builder: (context, snapshot) {
           if (snapshot.hasError) return broken;
-          final bytes = snapshot.data;
-          if (bytes == null) return placeholder;
+          // While a new photo loads, this is still the previous one - so
+          // the image is labelled with the version the bytes came with,
+          // never the frame's (possibly newer, or older) one.
+          final photo = snapshot.data;
+          if (photo == null) return placeholder;
           final dpr = MediaQuery.devicePixelRatioOf(context);
           return Image(
             key: ValueKey('photo-${widget.frame.id}'),
             image: _CoverResizedImage(
-              bytes,
+              photo.bytes,
               frameId: widget.frame.id,
-              photoAssignedAt: widget.frame.photoAssignedAt!,
+              photoAssignedAt: photo.assignedAt,
               // Whole pixels, so tiny layout differences don't decode again.
               width: constraints.hasBoundedWidth ? (constraints.maxWidth * dpr).ceilToDouble() : 0,
               height: constraints.hasBoundedHeight ? (constraints.maxHeight * dpr).ceilToDouble() : 0,
@@ -151,6 +154,20 @@ class _CoverResizedImage extends ImageProvider<_PhotoImageKey> {
     );
   }
 
+  /// Equal for the same bytes at the same size, so a rebuild (every drag
+  /// movement on the wall) doesn't make the Image resolve it again.
+  @override
+  bool operator ==(Object other) =>
+      other is _CoverResizedImage &&
+      identical(other.bytes, bytes) &&
+      other.frameId == frameId &&
+      other.photoAssignedAt == photoAssignedAt &&
+      other.width == width &&
+      other.height == height;
+
+  @override
+  int get hashCode =>
+      Object.hash(identityHashCode(bytes), frameId, photoAssignedAt, width, height);
 }
 
 /// Which decoded photo a [_CoverResizedImage] is: a frame's photo (by its

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -25,9 +26,9 @@ void main() {
 
   testWidgets('loads the photo once, however often it rebuilds', (tester) async {
     var loads = 0;
-    Future<Uint8List> load(Frame _) async {
+    Future<PhotoData> load(Frame f) async {
       loads++;
-      return onePixelPng;
+      return (bytes: onePixelPng, assignedAt: f.photoAssignedAt!);
     }
 
     final shown = frame();
@@ -42,9 +43,9 @@ void main() {
 
   testWidgets('loads again once the frame gets another photo', (tester) async {
     var loads = 0;
-    Future<Uint8List> load(Frame _) async {
+    Future<PhotoData> load(Frame f) async {
       loads++;
-      return onePixelPng;
+      return (bytes: onePixelPng, assignedAt: f.photoAssignedAt!);
     }
 
     await pump(tester, FramePhoto(frame: frame(), load: load));
@@ -55,7 +56,7 @@ void main() {
 
   testWidgets('a failed photo is not retried on rebuilds, only when the frame is reloaded', (tester) async {
     var loads = 0;
-    Future<Uint8List> load(Frame _) async {
+    Future<PhotoData> load(Frame _) async {
       loads++;
       throw Exception('404');
     }
@@ -75,5 +76,38 @@ void main() {
     await pump(tester, FramePhoto(frame: frame(), load: load));
     await tester.pump();
     expect(loads, 2);
+  });
+
+  testWidgets('while a new photo loads, the old one stays labelled as the old version', (tester) async {
+    final next = Completer<PhotoData>();
+    Future<PhotoData> load(Frame f) => f.photoAssignedAt == 't1'
+        ? Future.value((bytes: onePixelPng, assignedAt: 't1'))
+        : next.future;
+    Image shown() => tester.widget<Image>(find.byKey(const ValueKey('photo-1')));
+
+    await pump(tester, FramePhoto(frame: frame(), load: load));
+    await tester.pump();
+    final before = shown().image;
+
+    // The frame now has photo t2, still downloading: the old picture stays
+    // up, still labelled t1, so it can't be cached as t2.
+    await pump(tester, FramePhoto(frame: frame(assignedAt: 't2'), load: load));
+    expect(shown().image, before);
+
+    final newBytes = Uint8List.fromList([...onePixelPng]);
+    next.complete((bytes: newBytes, assignedAt: 't2'));
+    await tester.pump();
+    await tester.pump();
+    expect(shown().image, isNot(before));
+  });
+
+  testWidgets('rebuilding with the same photo keeps the same image', (tester) async {
+    final photo = (bytes: onePixelPng, assignedAt: 't1');
+    final shown = frame();
+    await pump(tester, FramePhoto(frame: shown, load: (_) async => photo));
+    await tester.pump();
+    final first = tester.widget<Image>(find.byKey(const ValueKey('photo-1'))).image;
+    await pump(tester, FramePhoto(frame: shown, load: (_) async => photo));
+    expect(tester.widget<Image>(find.byKey(const ValueKey('photo-1'))).image, first);
   });
 }

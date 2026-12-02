@@ -185,7 +185,7 @@ void main() {
 
       expect(frame.photoAssignedAt, 't1');
       // What was just uploaded isn't downloaded again.
-      expect(await service.photo(frame), bytes);
+      expect((await service.photo(frame)).bytes, bytes);
     });
 
     test('setPhoto refuses a photo over the backend\'s limit without sending it', () async {
@@ -210,11 +210,11 @@ void main() {
       final service = FrameService(connection: connection, httpClient: client);
       final first = Frame.fromJson(withPhoto('t1'));
 
-      expect(await service.photo(first), [1]);
-      expect(await service.photo(first), [1]);
+      expect((await service.photo(first)).bytes, [1]);
+      expect((await service.photo(first)).bytes, [1]);
       expect(downloads, 1);
 
-      expect(await service.photo(Frame.fromJson(withPhoto('t2'))), [2]);
+      expect((await service.photo(Frame.fromJson(withPhoto('t2')))).bytes, [2]);
       expect(downloads, 2);
     });
 
@@ -227,9 +227,25 @@ void main() {
       });
       final service = FrameService(connection: connection, httpClient: client);
 
-      expect(await service.photo(Frame.fromJson(withPhoto('t1'))), [9]);
+      final photo = await service.photo(Frame.fromJson(withPhoto('t1')));
+      expect(photo.bytes, [9]);
+      expect(photo.assignedAt, 't2');
       // After a refresh the frame says t2: already downloaded.
-      expect(await service.photo(Frame.fromJson(withPhoto('t2'))), [9]);
+      expect((await service.photo(Frame.fromJson(withPhoto('t2')))).bytes, [9]);
+      expect(downloads, 1);
+    });
+
+    test('a stale frame gets the newer cached photo instead of downloading again', () async {
+      var downloads = 0;
+      final client = MockClient((request) async {
+        downloads++;
+        return http.Response.bytes([9], 200, headers: {'x-photo-assigned-at': 't2'});
+      });
+      final service = FrameService(connection: connection, httpClient: client);
+
+      await service.photo(Frame.fromJson(withPhoto('t2')));
+      final stale = await service.photo(Frame.fromJson(withPhoto('t1')));
+      expect(stale.assignedAt, 't2');
       expect(downloads, 1);
     });
 
@@ -241,7 +257,7 @@ void main() {
       final frame = Frame.fromJson(withPhoto('t1'));
 
       await expectLater(service.photo(frame), throwsA(isA<FrameServiceException>()));
-      expect(await service.photo(frame), [7]);
+      expect((await service.photo(frame)).bytes, [7]);
     });
 
     /// A service whose photo downloads are 6 bytes each, counted per frame.

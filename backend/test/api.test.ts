@@ -351,7 +351,16 @@ describe("frames", () => {
 // sniffs the first bytes, it doesn't decode the image.
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d]);
-const HEIC = new Uint8Array([0, 0, 0, 0x18, ...new TextEncoder().encode("ftypheic"), 0, 0, 0, 0]);
+/** An ISO media file header (ftyp box) with these brands, e.g. HEIC/AVIF. */
+function ftyp(major: string, ...compatible: string[]): Uint8Array {
+  const text = new TextEncoder().encode(`ftyp${major}\0\0\0\0${compatible.join("")}`);
+  return new Uint8Array([0, 0, 0, 4 + text.length, ...text]);
+}
+const HEIC = ftyp("heic", "mif1", "heic");
+// Many phones write HEIC with the generic major brand.
+const HEIC_MIF1 = ftyp("mif1", "mif1", "heic");
+const AVIF = ftyp("avif", "avif", "mif1", "miaf");
+const AVIF_MIF1 = ftyp("mif1", "avif", "mif1", "miaf");
 
 function putPhoto(frameId: number, bytes: Uint8Array): Promise<Response> {
   return fetch(`${BASE_URL}/frames/${frameId}/photo`, {
@@ -416,6 +425,14 @@ describe("photos", () => {
     expect(res.status).toBe(400);
     expect((await json<{ error: string }>(res)).error).toMatch(/HEIC/);
     expect((await getPhoto(frame.id)).status).toBe(404);
+  });
+
+  test("tells HEIC apart from AVIF, which shares its generic brands", async () => {
+    const frame = await createFrame({ name: "Brands" });
+    const error = async (bytes: Uint8Array) => (await json<{ error: string }>(await putPhoto(frame.id, bytes))).error;
+    expect(await error(HEIC_MIF1)).toMatch(/HEIC/);
+    expect(await error(AVIF)).toMatch(/JPEG, PNG or WebP/);
+    expect(await error(AVIF_MIF1)).toMatch(/JPEG, PNG or WebP/);
   });
 
   test("refuses an upload that doesn't state its size", async () => {

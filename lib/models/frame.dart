@@ -1,3 +1,11 @@
+import 'dart:typed_data';
+
+/// A downloaded photo: its image bytes, and which of the frame's photos
+/// they are (the frame's photoAssignedAt when they were downloaded - see
+/// [Frame.photoAssignedAt]). Kept together so the bytes are never mistaken
+/// for another version of the photo.
+typedef PhotoData = ({Uint8List bytes, String assignedAt});
+
 /// The unit a frame's size was entered in. Sizes and positions are always
 /// stored in millimetres (see the backend's 0002 migration); the unit only
 /// decides how they're shown back and typed in.

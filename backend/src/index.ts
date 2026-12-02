@@ -143,9 +143,16 @@ function sniffImageType(bytes: Uint8Array): string | null {
   if (ascii(0, 8) === "\x89PNG\r\n\x1a\n") return "image/png";
   if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
   if (ascii(4, 8) === "ftyp") {
-    const brand = ascii(8, 12);
-    const heifBrands = ["heic", "heix", "heim", "heis", "mif1", "msf1", "heif"];
-    if (heifBrands.includes(brand)) return "heif";
+    // An ISO media file: its major brand (bytes 8-12) and compatible
+    // brands (from byte 16 to the end of the ftyp box) say what it is.
+    // HEIC files list an HEVC brand; the generic "mif1"/"msf1" brands are
+    // shared with AVIF, so they alone don't make a file HEIC.
+    const boxSize = (bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3];
+    const end = Math.min(boxSize, bytes.length, 256);
+    const brands = [ascii(8, 12)];
+    for (let i = 16; i + 4 <= end; i += 4) brands.push(ascii(i, i + 4));
+    const hevcBrands = ["heic", "heix", "heim", "heis", "hevc", "hevx"];
+    if (brands.some((b) => hevcBrands.includes(b))) return "heif";
   }
   return null;
 }
