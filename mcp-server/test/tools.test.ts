@@ -35,8 +35,8 @@ async function connect(fetchImpl: typeof fetch): Promise<Client> {
 function fakeBackend() {
   const sets: FrameSet[] = [{ id: 1, name: 'Living room wall' }];
   const frames: Frame[] = [
-    { id: 2, name: 'Couple', widthMm: 279.4, heightMm: 355.6, unit: 'in', setId: 1, xMm: 0, yMm: 0 },
-    { id: 3, name: 'Loose', widthMm: 300, heightMm: 400, unit: 'cm', setId: null, xMm: null, yMm: null },
+    { id: 2, name: 'Couple', widthMm: 279.4, heightMm: 355.6, unit: 'in', setId: 1, xMm: 0, yMm: 0, photoAssignedAt: '2026-12-01T10:00:00.000Z' },
+    { id: 3, name: 'Loose', widthMm: 300, heightMm: 400, unit: 'cm', setId: null, xMm: null, yMm: null, photoAssignedAt: null },
   ];
   const bodies: Array<{ method: string; path: string; body: Record<string, unknown> }> = [];
   let nextId = 10;
@@ -46,7 +46,7 @@ function fakeBackend() {
     const path = new URL(String(url)).pathname;
     const body = init?.body ? (JSON.parse(init.body as string) as Record<string, unknown>) : {};
     bodies.push({ method, path, body });
-    const [, resource, rawId] = path.split('/');
+    const [, resource, rawId, sub] = path.split('/');
     const id = Number(rawId);
 
     if (resource === 'sets') {
@@ -59,10 +59,14 @@ function fakeBackend() {
       if (method === 'PATCH') return jsonResponse({ id, name: body.name });
       if (method === 'DELETE') return new Response(null, { status: 204 });
     }
+    if (resource === 'frames' && sub === 'photo' && method === 'DELETE') {
+      const current = frames.find((f) => f.id === id)!;
+      return jsonResponse({ ...current, photoAssignedAt: null });
+    }
     if (resource === 'frames') {
       if (method === 'GET') return jsonResponse(frames);
       if (method === 'POST') {
-        const frame = { setId: null, xMm: null, yMm: null, ...body, id: nextId++ } as Frame;
+        const frame = { setId: null, xMm: null, yMm: null, photoAssignedAt: null, ...body, id: nextId++ } as Frame;
         if (frame.setId !== null && frame.xMm === null) {
           frame.xMm = 500;
           frame.yMm = 0;
@@ -107,6 +111,7 @@ describe('Imprimur MCP tools', () => {
       'delete_set',
       'list_frames',
       'list_sets',
+      'remove_frame_photo',
       'rename_set',
       'update_frame',
     ]);
@@ -118,11 +123,16 @@ describe('Imprimur MCP tools', () => {
         {
           id: 1,
           name: 'Living room wall',
-          frames: [{ id: 2, name: 'Couple', unit: 'in', width: 11, height: 14, setId: 1, x: 0, y: 0 }],
+          frames: [{ id: 2, name: 'Couple', unit: 'in', width: 11, height: 14, setId: 1, x: 0, y: 0, photoAssignedAt: '2026-12-01T10:00:00.000Z' }],
         },
       ],
-      framesWithoutSet: [{ id: 3, name: 'Loose', unit: 'cm', width: 30, height: 40, setId: null, x: null, y: null }],
+      framesWithoutSet: [{ id: 3, name: 'Loose', unit: 'cm', width: 30, height: 40, setId: null, x: null, y: null, photoAssignedAt: null }],
     });
+  });
+
+  it('remove_frame_photo takes the photo out of a frame', async () => {
+    expect(await call('remove_frame_photo', { frameId: 2 })).toMatchObject({ id: 2, photoAssignedAt: null });
+    expect(lastBody()).toEqual({ method: 'DELETE', path: '/frames/2/photo', body: {} });
   });
 
   it('list_frames describes every frame', async () => {
@@ -221,7 +231,7 @@ describe('Imprimur MCP tools', () => {
 describe('describeFrame', () => {
   it('rounds lengths to two decimals in the frame\'s unit', () => {
     expect(
-      describeFrame({ id: 1, name: 'A', widthMm: 100, heightMm: 127, unit: 'in', setId: 2, xMm: 12.7, yMm: 0 }),
-    ).toEqual({ id: 1, name: 'A', unit: 'in', width: 3.94, height: 5, setId: 2, x: 0.5, y: 0 });
+      describeFrame({ id: 1, name: 'A', widthMm: 100, heightMm: 127, unit: 'in', setId: 2, xMm: 12.7, yMm: 0, photoAssignedAt: null }),
+    ).toEqual({ id: 1, name: 'A', unit: 'in', width: 3.94, height: 5, setId: 2, x: 0.5, y: 0, photoAssignedAt: null });
   });
 });

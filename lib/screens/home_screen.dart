@@ -6,7 +6,9 @@ import '../models/frame.dart';
 import '../models/frame_set.dart';
 import '../services/backend_connection.dart';
 import '../services/frame_service.dart';
+import '../services/photo_picker.dart';
 import '../services/update_service.dart';
+import '../widgets/frame_photo.dart';
 import '../widgets/name_dialog.dart';
 import '../widgets/update_dialog.dart';
 import '../widgets/wall_canvas.dart';
@@ -15,15 +17,23 @@ import 'set_screen.dart';
 
 /// Lists the sets (each with a small to-scale preview of its wall) and the
 /// frames that aren't in any set. Tap a set to arrange it, tap a frame to
-/// edit it, + to create a set or a frame.
+/// give it a photo or edit it, + to create a set or a frame.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.httpClientOverride, this.checkForUpdates = true});
+  const HomeScreen({
+    super.key,
+    this.httpClientOverride,
+    this.checkForUpdates = true,
+    this.photoPicker = const PhotoPicker(),
+  });
 
   /// Lets tests inject a fake HTTP client into [FrameService].
   final http.Client? httpClientOverride;
 
   /// Tests turn this off so no real GitHub request is made.
   final bool checkForUpdates;
+
+  /// Picks a frame's photo from the gallery - a fake one in tests.
+  final PhotoPicker photoPicker;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -129,15 +139,22 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _openSet(FrameSet set) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (context) => SetScreen(service: _service, set: set, sets: _sets),
+        builder: (context) => SetScreen(
+          service: _service,
+          set: set,
+          sets: _sets,
+          photoPicker: widget.photoPicker,
+        ),
       ),
     );
     // Frames may have moved, been added, or the set renamed/deleted.
     if (mounted) await _load();
   }
 
-  Future<void> _editFrame(Frame frame) async {
-    if (await editFrame(context, _service, _sets, frame)) await _load();
+  Future<void> _openFrame(Frame frame) async {
+    if (await showFrameActions(context, _service, widget.photoPicker, _sets, frame)) {
+      await _load();
+    }
   }
 
   Future<void> _disconnect() async {
@@ -229,10 +246,19 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   for (final frame in unassigned)
                     ListTile(
-                      leading: const Icon(Icons.photo_outlined),
+                      key: ValueKey('loose-frame-${frame.id}'),
+                      leading: frame.hasPhoto
+                          ? SizedBox.square(
+                              dimension: 40,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(4),
+                                child: FramePhoto(frame: frame, load: _service.photo),
+                              ),
+                            )
+                          : const Icon(Icons.photo_outlined),
                       title: Text(frame.name),
                       subtitle: Text(frame.sizeLabel),
-                      onTap: () => _editFrame(frame),
+                      onTap: () => _openFrame(frame),
                     ),
                 ],
               ),
@@ -266,7 +292,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 SizedBox(
                   height: 140,
                   child: IgnorePointer(
-                    child: WallCanvas(frames: frames, showLabels: false),
+                    child: WallCanvas(
+                      frames: frames,
+                      showLabels: false,
+                      loadPhoto: _service.photo,
+                    ),
                   ),
                 ),
               ],

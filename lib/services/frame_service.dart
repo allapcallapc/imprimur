@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -21,12 +22,29 @@ class FrameServiceException implements Exception {
 /// REST request to the Imprimur backend Worker (see backend/src/index.ts),
 /// using the URL + passphrase held by [BackendConnection].
 class FrameService {
-  FrameService({required BackendConnection connection, http.Client? httpClient})
-      : _connection = connection,
+  /// Largest photo the backend accepts (see backend/src/index.ts).
+  static const maxPhotoBytes = 25 * 1024 * 1024;
+
+  FrameService({
+    required BackendConnection connection,
+    http.Client? httpClient,
+    this.photoCacheBytes = 64 * 1024 * 1024,
+  })  : _connection = connection,
         _httpClient = httpClient ?? http.Client();
 
   final BackendConnection _connection;
   final http.Client _httpClient;
+
+  /// About how many bytes of downloaded photos [photo] keeps, least
+  /// recently used dropped first. Photos are full resolution (several MB
+  /// each), so keeping them all would grow without bound. A photo on
+  /// screen stays in memory through its widget even once dropped here.
+  final int photoCacheBytes;
+
+  /// Downloaded (or just uploaded) photos by frame id, least recently used
+  /// first, each tagged with the frame's photoAssignedAt so a replaced
+  /// photo is downloaded again.
+  final _photos = <int, _CachedPhoto>{};
 
   Uri _uri(String path) => Uri.parse('${_connection.url}$path');
 
@@ -83,6 +101,124 @@ class FrameService {
       headers: _connection.authHeaders,
     );
     _check(response, 204, 'Could not delete the frame.');
+    _photos.remove(id);
+  }
+
+  // --- Photos ---------------------------------------------------------------
+
+  /// Assigns the image [bytes] (JPEG, PNG or WebP, straight from the
+  /// gallery) to frame [id], replacing its photo. Returns the updated frame.
+  Future<Frame> setPhoto(int id, Uint8List bytes) async {
+    if (bytes.length > maxPhotoBytes) {
+      throw FrameServiceException(
+        'The photo must be at most ${maxPhotoBytes ~/ (1024 * 1024)} MB.',
+        413,
+      );
+    }
+    final response = await _httpClient.put(
+      _uri('/frames/$id/photo'),
+      headers: {
+        ..._connection.authHeaders,
+        // The backend reads the image type from the bytes themselves.
+        'Content-Type': 'application/octet-stream',
+      },
+      body: bytes,
+    );
+    _check(response, 200, 'Could not save the photo.');
+    final frame = Frame.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+    // No need to download what was just uploaded.
+    _photos.remove(id);
+    final assignedAt = frame.photoAssignedAt!;
+    _photos[id] = _CachedPhoto(
+      assignedAt,
+      Future.value((bytes: bytes, assignedAt: assignedAt)),
+    )..size = bytes.length;
+    _evictPhotos(keep: id);
+    return frame;
+  }
+
+  /// Takes the photo out of frame [id]. Returns the updated frame.
+  Future<Frame> removePhoto(int id) async {
+    final response = await _httpClient.delete(
+      _uri('/frames/$id/photo'),
+      headers: _connection.authHeaders,
+    );
+    _check(response, 200, 'Could not remove the photo.');
+    _photos.remove(id);
+    return Frame.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
+  /// [frame]'s photo (it must have one): its bytes, and which photo they
+  /// are - the backend always sends the frame's current photo, which is
+  /// newer than [frame]'s if [frame] is out of date. Downloaded once per
+  /// photo: asking again returns the same future, until the frame gets
+  /// another photo or the photo is dropped from the cache (see
+  /// [photoCacheBytes]). A failed download is retried on the next call -
+  /// FramePhoto calls this once per photo, not on every rebuild.
+  Future<PhotoData> photo(Frame frame) {
+    final assignedAt = frame.photoAssignedAt;
+    if (assignedAt == null) {
+      throw ArgumentError('Frame ${frame.id} has no photo.');
+    }
+    final id = frame.id;
+    final cached = _photos.remove(id);
+    // A cached photo newer than asked for (photoAssignedAt timestamps sort
+    // in time order) is what downloading again would return anyway.
+    if (cached != null && cached.assignedAt.compareTo(assignedAt) >= 0) {
+      _photos[id] = cached; // Now the most recently used.
+      return cached.bytes;
+    }
+    late final _CachedPhoto entry;
+    final bytes = _downloadPhoto(id).then(
+      (d) {
+        if (identical(_photos[id], entry)) {
+          // The backend sends the frame's current photo: if [frame] was
+          // out of date, that's a newer one than asked for - file it under
+          // the version it is, so the next request for that version finds
+          // it.
+          if (d.assignedAt != null) entry.assignedAt = d.assignedAt!;
+          entry.size = d.bytes.length;
+          _evictPhotos(keep: id);
+        }
+        return (bytes: d.bytes, assignedAt: d.assignedAt ?? assignedAt);
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        if (identical(_photos[id], entry)) _photos.remove(id);
+        Error.throwWithStackTrace(error, stackTrace);
+      },
+    );
+    entry = _CachedPhoto(assignedAt, bytes);
+    _photos[id] = entry;
+    return entry.bytes;
+  }
+
+  /// Drops the least recently used downloaded photos until the cache fits
+  /// [photoCacheBytes], never [keep] (the photo just added) nor a photo
+  /// still downloading.
+  void _evictPhotos({required int keep}) {
+    var total = _photos.values.fold(0, (sum, p) => sum + p.size);
+    for (final id in _photos.keys.toList()) {
+      if (total <= photoCacheBytes) return;
+      final size = _photos[id]!.size;
+      if (id == keep || size == 0) continue;
+      _photos.remove(id);
+      total -= size;
+    }
+  }
+
+  /// Frame [id]'s current photo, and which one it is (its photoAssignedAt,
+  /// from the X-Photo-Assigned-At header; null if the backend didn't say).
+  Future<({Uint8List bytes, String? assignedAt})> _downloadPhoto(int id) async {
+    final response = await _httpClient.get(
+      _uri('/frames/$id/photo'),
+      headers: _connection.authHeaders,
+    );
+    _check(response, 200, 'Could not load the photo.');
+    final assignedAt = response.headers['x-photo-assigned-at'];
+    return (
+      bytes: response.bodyBytes,
+      assignedAt: assignedAt == null || assignedAt.isEmpty ? null : assignedAt,
+    );
   }
 
   // --- Sets -----------------------------------------------------------------
@@ -148,4 +284,15 @@ class FrameService {
     }
     return fallback;
   }
+}
+
+class _CachedPhoto {
+  _CachedPhoto(this.assignedAt, this.bytes);
+
+  /// Which photo this is: the frame's photoAssignedAt.
+  String assignedAt;
+  final Future<PhotoData> bytes;
+
+  /// Bytes held once downloaded; 0 while downloading.
+  int size = 0;
 }

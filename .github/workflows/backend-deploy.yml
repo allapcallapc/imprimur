@@ -93,6 +93,27 @@ jobs:
             -e "s/REPLACE_WITH_PRODUCTION_D1_DATABASE_ID/${{ secrets.D1_PRODUCTION_DATABASE_ID }}/" \
             wrangler.toml.example > wrangler.toml
 
+      # The frames' photos (wrangler.toml.example's PHOTOS binding). The
+      # deploy fails if the bucket doesn't exist, so it's created on the
+      # first deploy - which needs R2 enabled on the Cloudflare account and
+      # R2 edit permission on the API token (see backend/README.md).
+      - name: Create the photos R2 bucket if missing
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BUCKET: imprimur-photos-staging
+        # Listing (rather than treating any failed lookup as "missing") lets
+        # a real error - network, permissions, R2 not enabled - fail this
+        # step with its own message, instead of a misleading "bucket
+        # already exists" from a create that should never have run.
+        run: |
+          buckets=$(npx wrangler r2 bucket list)
+          if grep -Eq "(^|[[:space:]])${BUCKET}([[:space:]]|\$)" <<< "$buckets"; then
+            echo "R2 bucket $BUCKET exists."
+          else
+            npx wrangler r2 bucket create "$BUCKET"
+          fi
+
       - name: Apply D1 migrations
         uses: cloudflare/wrangler-action@v4
         with:
@@ -141,6 +162,27 @@ jobs:
             -e "s/REPLACE_WITH_STAGING_D1_DATABASE_ID/${{ secrets.D1_STAGING_DATABASE_ID }}/" \
             -e "s/REPLACE_WITH_PRODUCTION_D1_DATABASE_ID/${{ secrets.D1_PRODUCTION_DATABASE_ID }}/" \
             wrangler.toml.example > wrangler.toml
+
+      # The frames' photos (wrangler.toml.example's PHOTOS binding). The
+      # deploy fails if the bucket doesn't exist, so it's created on the
+      # first deploy - which needs R2 enabled on the Cloudflare account and
+      # R2 edit permission on the API token (see backend/README.md).
+      - name: Create the photos R2 bucket if missing
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BUCKET: imprimur-photos-production
+        # Listing (rather than treating any failed lookup as "missing") lets
+        # a real error - network, permissions, R2 not enabled - fail this
+        # step with its own message, instead of a misleading "bucket
+        # already exists" from a create that should never have run.
+        run: |
+          buckets=$(npx wrangler r2 bucket list)
+          if grep -Eq "(^|[[:space:]])${BUCKET}([[:space:]]|\$)" <<< "$buckets"; then
+            echo "R2 bucket $BUCKET exists."
+          else
+            npx wrangler r2 bucket create "$BUCKET"
+          fi
 
       - name: Apply D1 migrations
         uses: cloudflare/wrangler-action@v4

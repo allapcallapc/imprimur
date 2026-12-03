@@ -3,19 +3,21 @@ import 'package:flutter/material.dart';
 import '../models/frame.dart';
 import '../models/frame_set.dart';
 import '../services/frame_service.dart';
+import '../services/photo_picker.dart';
 import '../widgets/name_dialog.dart';
 import '../widgets/wall_canvas.dart';
 import 'frame_actions.dart';
 
-/// One set, drawn to scale like it hangs on the wall. Drag a frame to move
-/// it (saved on release), tap it to edit it, + to add a new or existing
-/// frame. The menu renames or deletes the set.
+/// One set, drawn to scale like it hangs on the wall, with each frame's
+/// photo. Drag a frame to move it (saved on release), tap it to give it a
+/// photo or edit it, + to add a new or existing frame. The menu renames or deletes the set.
 class SetScreen extends StatefulWidget {
   const SetScreen({
     super.key,
     required this.service,
     required this.set,
     required this.sets,
+    this.photoPicker = const PhotoPicker(),
   });
 
   final FrameService service;
@@ -23,6 +25,9 @@ class SetScreen extends StatefulWidget {
 
   /// Every set, for the frame dialog's "Set" picker.
   final List<FrameSet> sets;
+
+  /// Picks a frame's photo from the gallery - a fake one in tests.
+  final PhotoPicker photoPicker;
 
   @override
   State<SetScreen> createState() => _SetScreenState();
@@ -94,8 +99,10 @@ class _SetScreenState extends State<SetScreen> {
     }
   }
 
-  Future<void> _edit(Frame frame) async {
-    if (await editFrame(context, _service, _sets, frame)) await _load();
+  Future<void> _openFrame(Frame frame) async {
+    if (await showFrameActions(context, _service, widget.photoPicker, _sets, frame)) {
+      await _load();
+    }
   }
 
   Future<void> _add() async {
@@ -238,7 +245,7 @@ class _SetScreenState extends State<SetScreen> {
         const Padding(
           padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
           child: Text(
-            'Drag a frame to place it like on your wall. Tap it to edit it.',
+            'Drag a frame to place it like on your wall. Tap it to give it a photo or edit it.',
             textAlign: TextAlign.center,
           ),
         ),
@@ -248,7 +255,8 @@ class _SetScreenState extends State<SetScreen> {
             child: WallCanvas(
               frames: frames,
               onFrameMoved: _move,
-              onFrameTap: _edit,
+              onFrameTap: _openFrame,
+              loadPhoto: _service.photo,
             ),
           ),
         ),

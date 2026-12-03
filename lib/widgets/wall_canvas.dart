@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/frame.dart';
 import '../models/wall_layout.dart';
 import '../theme/app_colors.dart';
+import 'frame_photo.dart';
 
 /// Draws a set's frames to scale, the way they hang on the wall. When
 /// [onFrameMoved] is given, frames can be dragged; on release the frame
@@ -17,6 +18,7 @@ class WallCanvas extends StatefulWidget {
     this.onFrameMoved,
     this.onFrameTap,
     this.showLabels = true,
+    this.loadPhoto,
   });
 
   /// The set's frames. Frames without a position aren't drawn.
@@ -26,6 +28,10 @@ class WallCanvas extends StatefulWidget {
 
   /// Name and size inside each frame - off for small previews.
   final bool showLabels;
+
+  /// Loads a frame's photo, drawn inside its moulding in place of the
+  /// label. Without it, frames are drawn empty.
+  final PhotoLoader? loadPhoto;
 
   @override
   State<WallCanvas> createState() => _WallCanvasState();
@@ -139,26 +145,29 @@ class _WallCanvasState extends State<WallCanvas> {
           scale: _scale,
           highlighted: dragging,
           showLabel: widget.showLabels,
+          loadPhoto: widget.loadPhoto,
         ),
       ),
     );
   }
 }
 
-/// One frame: a dark moulding around a white mat, labelled with its name
-/// and size.
+/// One frame: a dark moulding around its photo, or around a white mat
+/// labelled with its name and size.
 class _FrameTile extends StatelessWidget {
   const _FrameTile({
     required this.frame,
     required this.scale,
     required this.highlighted,
     required this.showLabel,
+    this.loadPhoto,
   });
 
   final Frame frame;
   final double scale;
   final bool highlighted;
   final bool showLabel;
+  final PhotoLoader? loadPhoto;
 
   @override
   Widget build(BuildContext context) {
@@ -180,7 +189,13 @@ class _FrameTile extends StatelessWidget {
           ),
         ],
       ),
-      child: showLabel
+      child: loadPhoto != null && frame.hasPhoto
+          ? Padding(
+              // Inside the moulding (a border is painted over the child).
+              padding: EdgeInsets.all(border),
+              child: FramePhoto(frame: frame, load: loadPhoto!),
+            )
+          : showLabel
           ? Padding(
               // Inside the moulding: a border is painted over the child,
               // so without this the label's ends hide under it.

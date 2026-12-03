@@ -48,6 +48,7 @@ interface FrameJson {
   setId: number | null;
   xMm: number | null;
   yMm: number | null;
+  photoAssignedAt: string | null;
 }
 
 interface SetJson {
@@ -343,5 +344,139 @@ describe("frames", () => {
       body: "not json",
     });
     expect(res.status).toBe(400);
+  });
+});
+
+// Smallest valid-looking headers for each accepted format: the backend only
+// sniffs the first bytes, it doesn't decode the image.
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d]);
+/** An ISO media file header (ftyp box) with these brands, e.g. HEIC/AVIF. */
+function ftyp(major: string, ...compatible: string[]): Uint8Array {
+  const text = new TextEncoder().encode(`ftyp${major}\0\0\0\0${compatible.join("")}`);
+  return new Uint8Array([0, 0, 0, 4 + text.length, ...text]);
+}
+const HEIC = ftyp("heic", "mif1", "heic");
+// Many phones write HEIC with the generic major brand.
+const HEIC_MIF1 = ftyp("mif1", "mif1", "heic");
+const AVIF = ftyp("avif", "avif", "mif1", "miaf");
+const AVIF_MIF1 = ftyp("mif1", "avif", "mif1", "miaf");
+
+function putPhoto(frameId: number, bytes: Uint8Array): Promise<Response> {
+  return fetch(`${BASE_URL}/frames/${frameId}/photo`, {
+    method: "PUT",
+    // A wrong declared type on purpose: the backend goes by the bytes.
+    headers: { Authorization: `Bearer ${PASSPHRASE}`, "Content-Type": "application/octet-stream" },
+    body: bytes,
+  });
+}
+
+async function getPhoto(frameId: number): Promise<Response> {
+  return fetch(`${BASE_URL}/frames/${frameId}/photo`, {
+    headers: { Authorization: `Bearer ${PASSPHRASE}` },
+  });
+}
+
+describe("photos", () => {
+  test("a new frame has no photo", async () => {
+    const frame = await createFrame({ name: "Empty" });
+    expect(frame.photoAssignedAt).toBeNull();
+    expect((await getPhoto(frame.id)).status).toBe(404);
+  });
+
+  test("assigns, replaces and removes a frame's photo", async () => {
+    const frame = await createFrame({ name: "Photo" });
+
+    const put = await putPhoto(frame.id, JPEG);
+    expect(put.status).toBe(200);
+    const withPhoto = await json<FrameJson>(put);
+    expect(withPhoto.photoAssignedAt).toMatch(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/);
+    expect((await listFrames()).find((f) => f.id === frame.id)?.photoAssignedAt).toBe(
+      withPhoto.photoAssignedAt,
+    );
+
+    let photo = await getPhoto(frame.id);
+    expect(photo.status).toBe(200);
+    expect(photo.headers.get("Content-Type")).toBe("image/jpeg");
+    expect(photo.headers.get("X-Photo-Assigned-At")).toBe(withPhoto.photoAssignedAt);
+    expect(new Uint8Array(await photo.arrayBuffer())).toEqual(JPEG);
+
+    const replaced = await json<FrameJson>(await putPhoto(frame.id, PNG));
+    expect(replaced.photoAssignedAt).not.toBe(withPhoto.photoAssignedAt);
+    photo = await getPhoto(frame.id);
+    expect(photo.headers.get("Content-Type")).toBe("image/png");
+    expect(new Uint8Array(await photo.arrayBuffer())).toEqual(PNG);
+
+    // Editing the frame keeps its photo.
+    const renamed = await json<FrameJson>(await api("PATCH", `/frames/${frame.id}`, { name: "Renamed" }));
+    expect(renamed.photoAssignedAt).toBe(replaced.photoAssignedAt);
+
+    const removed = await api("DELETE", `/frames/${frame.id}/photo`);
+    expect(removed.status).toBe(200);
+    expect((await json<FrameJson>(removed)).photoAssignedAt).toBeNull();
+    expect((await getPhoto(frame.id)).status).toBe(404);
+    // Removing it again is a no-op.
+    expect((await api("DELETE", `/frames/${frame.id}/photo`)).status).toBe(200);
+  });
+
+  test("rejects HEIC with a clear message, since the app can't show it everywhere", async () => {
+    const frame = await createFrame({ name: "Heic" });
+    const res = await putPhoto(frame.id, HEIC);
+    expect(res.status).toBe(400);
+    expect((await json<{ error: string }>(res)).error).toMatch(/HEIC/);
+    expect((await getPhoto(frame.id)).status).toBe(404);
+  });
+
+  test("tells HEIC apart from AVIF, which shares its generic brands", async () => {
+    const frame = await createFrame({ name: "Brands" });
+    const error = async (bytes: Uint8Array) => (await json<{ error: string }>(await putPhoto(frame.id, bytes))).error;
+    expect(await error(HEIC_MIF1)).toMatch(/HEIC/);
+    expect(await error(AVIF)).toMatch(/JPEG, PNG or WebP/);
+    expect(await error(AVIF_MIF1)).toMatch(/JPEG, PNG or WebP/);
+  });
+
+  test("refuses an upload that doesn't state its size", async () => {
+    const frame = await createFrame({ name: "Chunked" });
+    // A streamed body is sent chunked, without Content-Length.
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(JPEG);
+        controller.close();
+      },
+    });
+    const res = await fetch(`${BASE_URL}/frames/${frame.id}/photo`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${PASSPHRASE}` },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    expect(res.status).toBe(411);
+  });
+
+  test("rejects a file that isn't an image, and an empty one", async () => {
+    const frame = await createFrame({ name: "Not an image" });
+    expect((await putPhoto(frame.id, new TextEncoder().encode("hello, world"))).status).toBe(400);
+    expect((await putPhoto(frame.id, new Uint8Array())).status).toBe(400);
+    expect((await getPhoto(frame.id)).status).toBe(404);
+  });
+
+  test("rejects a photo over the size limit", async () => {
+    const frame = await createFrame({ name: "Too big" });
+    const big = new Uint8Array(25 * 1024 * 1024 + 1);
+    big.set(JPEG);
+    expect((await putPhoto(frame.id, big)).status).toBe(413);
+  });
+
+  test("404s photos of a missing frame", async () => {
+    expect((await putPhoto(999999, JPEG)).status).toBe(404);
+    expect((await getPhoto(999999)).status).toBe(404);
+    expect((await api("DELETE", "/frames/999999/photo")).status).toBe(404);
+  });
+
+  test("deleting a frame deletes its photo", async () => {
+    const frame = await createFrame({ name: "Gone" });
+    await putPhoto(frame.id, JPEG);
+    expect((await api("DELETE", `/frames/${frame.id}`)).status).toBe(204);
+    expect((await getPhoto(frame.id)).status).toBe(404);
   });
 });

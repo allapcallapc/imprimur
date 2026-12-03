@@ -42,6 +42,7 @@ void main() {
         'setId': 2,
         'xMm': 10.0,
         'yMm': 20.5,
+        'photoAssignedAt': '2026-12-02T10:00:00.000Z',
       };
       final frame = Frame.fromJson(json);
 
@@ -49,6 +50,7 @@ void main() {
       expect(frame.name, 'Living room');
       expect(frame.unit, LengthUnit.cm);
       expect(frame.sizeLabel, '30 × 40 cm');
+      expect(frame.hasPhoto, isTrue);
       expect(frame.toJson(), json);
     });
 
@@ -67,6 +69,7 @@ void main() {
       expect(frame.widthMm, 127.0);
       expect(frame.setId, isNull);
       expect(frame.xMm, isNull);
+      expect(frame.hasPhoto, isFalse);
     });
 
     test('movedTo keeps everything but the position', () {
@@ -79,6 +82,7 @@ void main() {
         setId: 4,
         xMm: 0,
         yMm: 0,
+        photoAssignedAt: '2026-12-02T10:00:00.000Z',
       );
       final moved = frame.movedTo(30, 40);
 

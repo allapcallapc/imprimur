@@ -9,6 +9,7 @@ import 'package:imprimur/services/backend_connection.dart';
 import 'package:imprimur/services/frame_service.dart';
 
 import '../support/fake_backend.dart';
+import '../support/fake_photo_picker.dart';
 import '../support/fake_secure_storage_platform.dart';
 
 void main() {
@@ -157,6 +158,8 @@ void main() {
 
     await tester.tap(find.text('Couple'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit frame'));
+    await tester.pumpAndSettle();
     expect(find.text('Edit frame'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('frame-set')));
     await tester.pumpAndSettle();
@@ -168,6 +171,19 @@ void main() {
     final sent = jsonDecode(backend.requestsTo('PATCH', '/frames/2').single.body);
     expect(sent['setId'], 9);
     expect(find.text('Couple'), findsNothing);
+  });
+
+  testWidgets('draws each frame\'s photo inside it', (tester) async {
+    final backend = backendWithFrames();
+    backend.frames.first['photoAssignedAt'] = '2026-12-01T10:00:00.000Z';
+    backend.photos[2] = onePixelPng;
+    await pumpSet(tester, backend);
+
+    expect(find.byKey(const ValueKey('photo-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('photo-3')), findsNothing);
+    // The photo takes the label's place.
+    expect(find.text('Couple'), findsNothing);
+    expect(find.text('Dog'), findsOneWidget);
   });
 
   testWidgets('renames the set', (tester) async {

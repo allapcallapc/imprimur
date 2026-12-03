@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -167,6 +168,146 @@ void main() {
     });
   });
 
+  group('photos', () {
+    final bytes = Uint8List.fromList([0xff, 0xd8, 0xff, 1, 2, 3]);
+    Map<String, dynamic> withPhoto(String assignedAt) =>
+        {...frameJson(1), 'photoAssignedAt': assignedAt};
+
+    test('setPhoto PUTs the raw image bytes and returns the frame', () async {
+      final service = serviceAnswering(200, withPhoto('t1'), (request) {
+        expect(request.method, 'PUT');
+        expect(request.url.toString(), 'https://example.com/frames/1/photo');
+        expect(request.headers['Content-Type'], startsWith('application/octet-stream'));
+        expect(request.bodyBytes, bytes);
+      });
+
+      final frame = await service.setPhoto(1, bytes);
+
+      expect(frame.photoAssignedAt, 't1');
+      // What was just uploaded isn't downloaded again.
+      expect((await service.photo(frame)).bytes, bytes);
+    });
+
+    test('setPhoto refuses a photo over the backend\'s limit without sending it', () async {
+      final service = serviceAnswering(200, null, (_) => fail('sent'));
+
+      expect(
+        service.setPhoto(1, Uint8List(FrameService.maxPhotoBytes + 1)),
+        throwsA(isA<FrameServiceException>()
+            .having((e) => e.statusCode, 'statusCode', 413)
+            .having((e) => e.message, 'message', 'The photo must be at most 25 MB.')),
+      );
+    });
+
+    test('photo downloads once per assigned photo, and again once replaced', () async {
+      var downloads = 0;
+      final client = MockClient((request) async {
+        expect(request.method, 'GET');
+        expect(request.url.path, '/frames/1/photo');
+        downloads++;
+        return http.Response.bytes([downloads], 200);
+      });
+      final service = FrameService(connection: connection, httpClient: client);
+      final first = Frame.fromJson(withPhoto('t1'));
+
+      expect((await service.photo(first)).bytes, [1]);
+      expect((await service.photo(first)).bytes, [1]);
+      expect(downloads, 1);
+
+      expect((await service.photo(Frame.fromJson(withPhoto('t2')))).bytes, [2]);
+      expect(downloads, 2);
+    });
+
+    test('a newer photo than asked for is cached as the version it is', () async {
+      var downloads = 0;
+      final client = MockClient((request) async {
+        downloads++;
+        // The frame list said t1, but the photo was replaced since: t2.
+        return http.Response.bytes([9], 200, headers: {'x-photo-assigned-at': 't2'});
+      });
+      final service = FrameService(connection: connection, httpClient: client);
+
+      final photo = await service.photo(Frame.fromJson(withPhoto('t1')));
+      expect(photo.bytes, [9]);
+      expect(photo.assignedAt, 't2');
+      // After a refresh the frame says t2: already downloaded.
+      expect((await service.photo(Frame.fromJson(withPhoto('t2')))).bytes, [9]);
+      expect(downloads, 1);
+    });
+
+    test('a stale frame gets the newer cached photo instead of downloading again', () async {
+      var downloads = 0;
+      final client = MockClient((request) async {
+        downloads++;
+        return http.Response.bytes([9], 200, headers: {'x-photo-assigned-at': 't2'});
+      });
+      final service = FrameService(connection: connection, httpClient: client);
+
+      await service.photo(Frame.fromJson(withPhoto('t2')));
+      final stale = await service.photo(Frame.fromJson(withPhoto('t1')));
+      expect(stale.assignedAt, 't2');
+      expect(downloads, 1);
+    });
+
+    test('a failed download is retried next time', () async {
+      var attempts = 0;
+      final client = MockClient((request) async =>
+          ++attempts == 1 ? http.Response('{"error":"Boom"}', 500) : http.Response.bytes([7], 200));
+      final service = FrameService(connection: connection, httpClient: client);
+      final frame = Frame.fromJson(withPhoto('t1'));
+
+      await expectLater(service.photo(frame), throwsA(isA<FrameServiceException>()));
+      expect((await service.photo(frame)).bytes, [7]);
+    });
+
+    /// A service whose photo downloads are 6 bytes each, counted per frame.
+    ({FrameService service, Map<int, int> downloads}) countingService({int cacheBytes = 12}) {
+      final downloads = <int, int>{};
+      final client = MockClient((request) async {
+        if (request.method == 'DELETE') return http.Response('', 204);
+        final id = int.parse(request.url.pathSegments[1]);
+        downloads[id] = (downloads[id] ?? 0) + 1;
+        return http.Response.bytes(List.filled(6, id), 200);
+      });
+      return (
+        service: FrameService(connection: connection, httpClient: client, photoCacheBytes: cacheBytes),
+        downloads: downloads,
+      );
+    }
+
+    Frame photoFrame(int id) => Frame.fromJson({...frameJson(id), 'photoAssignedAt': 't1'});
+
+    test('photo keeps only about photoCacheBytes, dropping the least recently used', () async {
+      final (:service, :downloads) = countingService();
+      await service.photo(photoFrame(1));
+      await service.photo(photoFrame(2));
+      await service.photo(photoFrame(1)); // 1 is now the most recently used.
+      await service.photo(photoFrame(3)); // 18 bytes > 12: drops 2.
+
+      await service.photo(photoFrame(1));
+      expect(downloads[1], 1);
+      await service.photo(photoFrame(2));
+      expect(downloads[2], 2);
+    });
+
+    test('deleteFrame drops the frame\'s photo', () async {
+      final (:service, :downloads) = countingService();
+      await service.photo(photoFrame(1));
+      await service.deleteFrame(1);
+      await service.photo(photoFrame(1));
+      expect(downloads[1], 2);
+    });
+
+    test('removePhoto DELETEs it and returns the frame', () async {
+      final service = serviceAnswering(200, frameJson(1), (request) {
+        expect(request.method, 'DELETE');
+        expect(request.url.toString(), 'https://example.com/frames/1/photo');
+      });
+
+      expect((await service.removePhoto(1)).hasPhoto, isFalse);
+    });
+  });
+
   group('errors', () {
     test('throw with the server message', () async {
       final service = serviceAnswering(401, {'error': 'Unauthorized'}, (_) {});
@@ -191,6 +332,8 @@ void main() {
         () => service.deleteSet(1),
         () => service.moveFrame(1, 0, 0),
         () => service.deleteFrame(1),
+        () => service.setPhoto(1, Uint8List(1)),
+        () => service.removePhoto(1),
       ]) {
         await expectLater(call(), throwsA(isA<FrameServiceException>()));
       }

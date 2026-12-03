@@ -110,16 +110,46 @@ corner, from the set's top-left corner) so the set screen can draw the
 wall to scale and let you drag frames into place
 (`lib/widgets/wall_canvas.dart`, snapping maths in
 `lib/models/wall_layout.dart`). Routes: `GET/POST /sets`,
-`PATCH/DELETE /sets/:id`, `GET/POST /frames`, `PATCH/DELETE /frames/:id`.
+`PATCH/DELETE /sets/:id`, `GET/POST /frames`, `PATCH/DELETE /frames/:id`,
+`PUT/GET/DELETE /frames/:id/photo`.
 
-Still to come: the photo opening size, assigning a photo, cropping it to
-the frame's shape, an exact-size printable PDF, and which photo is in
+### Photos: R2, behind the Worker
+
+A frame can hold one photo. The image itself is stored in an R2 bucket
+(`PHOTOS` binding, one bucket per environment - see
+`backend/wrangler.toml.example`), never in D1: the frame row only keeps its
+R2 key, image type and `photo_assigned_at` (migration 0003). The bucket is
+private; the app uploads (`PUT`, the raw image bytes with a
+`Content-Length`, up to 25 MB) and downloads (`GET`) through the Worker
+like any other route, behind the passphrase. The type is sniffed from the
+bytes: JPEG, PNG or WebP. HEIC is refused with a clear message because most
+browsers and older Android can't show it (converting it on the phone is a
+possible later step). Every new photo gets a new key, and the old object
+is deleted in the background (`waitUntil`) once it's replaced, removed, or
+its frame is deleted, so an R2 hiccup never fails a request whose database
+change already happened. The API exposes only `photoAssignedAt`, which
+changes with every photo: `FrameService.photo` caches downloads by it, in
+a least-recently-used cache capped at about 64 MB, and `FramePhoto`
+requests a photo once per photo, not on every rebuild (the wall rebuilds
+on every drag movement), decoding it only as large as it's drawn.
+
+In the app, tapping a frame (home list or set wall) opens its menu
+(`showFrameActions` in `lib/screens/frame_actions.dart`): choose/replace
+the photo from the gallery (`lib/services/photo_picker.dart`, full
+resolution, never re-compressed since it will be printed), remove it, or
+edit the frame. Photos are drawn inside the frames on the wall
+(`lib/widgets/frame_photo.dart`), cropped to cover for now.
+
+Still to come: the photo opening size, cropping the photo to the frame's
+shape, an exact-size printable PDF, and a history of which photo was in
 which frame.
 
 ## CI setup still to do on a fresh clone of this repo
 
 Everything degrades gracefully until these exist (see each workflow's
-comments): `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
+comments). R2 must be enabled on the Cloudflare account (and the API token
+needs R2 edit permission) before the backend deploys, since it binds the
+photo buckets - see `backend/README.md`. `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
 `D1_STAGING_DATABASE_ID`, `D1_PRODUCTION_DATABASE_ID` secrets plus the
 `CLOUDFLARE_DEPLOY_ENABLED=true` variable (backend + MCP deploys);
 `MCP_STAGING_BACKEND_URL`/`MCP_PRODUCTION_BACKEND_URL` variables;

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
@@ -10,6 +11,7 @@ import 'package:imprimur/widgets/wall_canvas.dart';
 import 'package:provider/provider.dart';
 
 import '../support/fake_backend.dart';
+import '../support/fake_photo_picker.dart';
 import '../support/fake_secure_storage_platform.dart';
 
 void main() {
@@ -17,7 +19,11 @@ void main() {
     FlutterSecureStoragePlatform.instance = FakeSecureStoragePlatform();
   });
 
-  Future<void> pumpHome(WidgetTester tester, FakeBackend backend) async {
+  Future<void> pumpHome(
+    WidgetTester tester,
+    FakeBackend backend, {
+    FakePhotoPicker? picker,
+  }) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.5;
     addTearDown(tester.view.reset);
@@ -28,7 +34,11 @@ void main() {
       ChangeNotifierProvider.value(
         value: connection,
         child: MaterialApp(
-          home: HomeScreen(httpClientOverride: backend.client, checkForUpdates: false),
+          home: HomeScreen(
+            httpClientOverride: backend.client,
+            checkForUpdates: false,
+            photoPicker: picker ?? FakePhotoPicker(),
+          ),
         ),
       ),
     );
@@ -135,6 +145,8 @@ void main() {
 
     await tester.tap(find.text('Loose'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit frame'));
+    await tester.pumpAndSettle();
     expect(find.text('Edit frame'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('frame-name')), 'Renamed');
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
@@ -151,6 +163,8 @@ void main() {
     await pumpHome(tester, backend);
 
     await tester.tap(find.text('Loose'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit frame'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, 'Delete'));
     await tester.pumpAndSettle();
@@ -170,11 +184,122 @@ void main() {
 
     await tester.tap(find.text('Loose'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit frame'));
+    await tester.pumpAndSettle();
     backend.failWith = 400;
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
 
     expect(find.text('Boom (HTTP 400)'), findsOneWidget);
+  });
+
+  testWidgets('assigns a photo to a frame from the gallery', (tester) async {
+    final backend = FakeBackend(frames: [
+      {'id': 1, 'name': 'Loose'},
+    ]);
+    await pumpHome(tester, backend, picker: FakePhotoPicker(onePixelPng));
+    expect(find.byKey(const ValueKey('photo-1')), findsNothing);
+
+    await tester.tap(find.text('Loose'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove photo'), findsNothing);
+    await tester.tap(find.text('Choose a photo'));
+    await tester.pumpAndSettle();
+
+    expect(backend.requestsTo('PUT', '/frames/1/photo'), hasLength(1));
+    expect(backend.photos[1], onePixelPng);
+    // Shown as the frame's thumbnail, without downloading it back.
+    expect(find.byKey(const ValueKey('photo-1')), findsOneWidget);
+    expect(backend.requestsTo('GET', '/frames/1/photo'), isEmpty);
+  });
+
+  testWidgets('backing out of the gallery changes nothing', (tester) async {
+    final backend = FakeBackend(frames: [
+      {'id': 1, 'name': 'Loose'},
+    ]);
+    final picker = FakePhotoPicker();
+    await pumpHome(tester, backend, picker: picker);
+
+    await tester.tap(find.text('Loose'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Choose a photo'));
+    await tester.pumpAndSettle();
+
+    expect(picker.opened, 1);
+    expect(backend.requestsTo('PUT', '/frames/1/photo'), isEmpty);
+  });
+
+  testWidgets('replaces and removes a frame\'s photo', (tester) async {
+    final backend = FakeBackend(frames: [
+      {'id': 1, 'name': 'Loose', 'photoAssignedAt': '2026-12-01T10:00:00.000Z'},
+    ]);
+    backend.photos[1] = onePixelPng;
+    final picker = FakePhotoPicker(Uint8List.fromList([...onePixelPng]));
+    await pumpHome(tester, backend, picker: picker);
+    expect(find.byKey(const ValueKey('photo-1')), findsOneWidget);
+
+    await tester.tap(find.text('Loose'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Replace photo'));
+    await tester.pumpAndSettle();
+    expect(backend.requestsTo('PUT', '/frames/1/photo'), hasLength(1));
+
+    await tester.tap(find.text('Loose'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove photo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
+    await tester.pumpAndSettle();
+
+    expect(backend.requestsTo('DELETE', '/frames/1/photo'), hasLength(1));
+    expect(backend.photos, isEmpty);
+    expect(find.byKey(const ValueKey('photo-1')), findsNothing);
+  });
+
+  testWidgets('shows a snackbar when the upload fails', (tester) async {
+    final backend = FakeBackend(frames: [
+      {'id': 1, 'name': 'Loose'},
+    ]);
+    await pumpHome(tester, backend, picker: FakePhotoPicker(onePixelPng));
+
+    await tester.tap(find.text('Loose'));
+    await tester.pumpAndSettle();
+    backend.failWith = 400;
+    await tester.tap(find.text('Choose a photo'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Boom (HTTP 400)'), findsOneWidget);
+    expect(find.text('Uploading the photo…'), findsNothing);
+  });
+
+  testWidgets('the menu previews the photo in the frame\'s shape, even a tall one', (tester) async {
+    final backend = FakeBackend(frames: [
+      {'id': 1, 'name': 'Tall', 'widthMm': 200.0, 'heightMm': 600.0, 'photoAssignedAt': '2026-12-01T10:00:00.000Z'},
+    ]);
+    backend.photos[1] = onePixelPng;
+    await pumpHome(tester, backend);
+
+    await tester.tap(find.text('Tall'));
+    await tester.pumpAndSettle();
+
+    final preview = tester.getSize(find.byKey(const ValueKey('photo-1')).last);
+    expect(preview.width / preview.height, closeTo(200 / 600, 0.01));
+  });
+
+  testWidgets('says so when the gallery can\'t be opened', (tester) async {
+    final backend = FakeBackend(frames: [
+      {'id': 1, 'name': 'Loose'},
+    ]);
+    final picker = FakePhotoPicker()..error = Exception('photo access denied');
+    await pumpHome(tester, backend, picker: picker);
+
+    await tester.tap(find.text('Loose'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Choose a photo'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Could not open your photos'), findsOneWidget);
+    expect(backend.requestsTo('PUT', '/frames/1/photo'), isEmpty);
   });
 
   testWidgets('disconnects from the menu', (tester) async {

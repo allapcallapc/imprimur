@@ -52,6 +52,23 @@ pnpm run migrate:staging
 pnpm run migrate:production
 ```
 
+### Photos: one R2 bucket per environment
+
+Frame photos are stored in Cloudflare R2 (the `PHOTOS` binding), not in
+D1. R2 has a free tier (10 GB stored), but Cloudflare asks for a payment
+method before R2 can be turned on: enable it once under **R2 Object
+Storage** in the Cloudflare dashboard. Then create the two buckets:
+
+```
+npx wrangler r2 bucket create imprimur-photos-staging
+npx wrangler r2 bucket create imprimur-photos-production
+```
+
+(`backend-deploy.yml` also creates them if they're missing, as long as R2
+is enabled and its API token has **Workers R2 Storage: Edit**.) The
+buckets stay private: photos are only served through the Worker, behind
+the passphrase (`GET /frames/:id/photo`).
+
 Then add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as two more
 GitHub repo secrets so `backend-deploy.yml` can deploy automatically:
 staging on every push to main AND on every PR touching `backend/**` (so a
@@ -64,10 +81,16 @@ No Cloudflare account needed for this part:
 
 ```
 pnpm install
-cp wrangler.toml.example wrangler.toml   # skip if you already have one
+cp wrangler.toml.example wrangler.toml   # see below if you already have one
 pnpm run migrate:local   # applies migrations/ to a local SQLite file
 pnpm run dev              # wrangler dev on http://127.0.0.1:8787
 ```
+
+`wrangler.toml` is copied once and never updated by git, so an older copy
+misses settings added since. If you made yours before frame photos, add the
+three `[[r2_buckets]]` blocks from `wrangler.toml.example` to it (or copy
+the example again and re-enter your database ids); without them every
+photo route fails, locally and when deploying from your machine.
 
 Local dev reads `API_PASSPHRASE` from `.dev.vars` (gitignored - create it
 yourself, e.g. `echo "API_PASSPHRASE=dev-secret" > .dev.vars`).
