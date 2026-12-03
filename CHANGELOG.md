@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0](https://github.com/allapcallapc/imprimur/compare/v0.2.0...v0.3.0) (2026-12-03)
+
+
+### Features
+
+* assign a photo to a frame ([#7](https://github.com/allapcallapc/imprimur/issues/7)) ([dbc5dcd](https://github.com/allapcallapc/imprimur/commit/dbc5dcddf6bd1006835ac390f22f92db11c45129))
+* French, following the phone's language, with a picker in settings ([#9](https://github.com/allapcallapc/imprimur/issues/9)) ([862a17e](https://github.com/allapcallapc/imprimur/commit/862a17e2a99ce2bfcd4341325eb253d1cae0c8ed))
+* settings screen with the backend and the app version ([#8](https://github.com/allapcallapc/imprimur/issues/8)) ([dd11c64](https://github.com/allapcallapc/imprimur/commit/dd11c64add18e8cb45880169254914835a6ff53c))
+
 ## [0.2.0](https://github.com/allapcallapc/imprimur/compare/v0.1.0...v0.2.0) (2026-12-01)
 
 
