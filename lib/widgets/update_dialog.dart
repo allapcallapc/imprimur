@@ -73,20 +73,28 @@ Future<void> _downloadWithProgress(
   UpdateInfo update,
 ) async {
   final progress = ValueNotifier<double>(0);
+  final navigator = Navigator.of(context, rootNavigator: true);
 
-  unawaited(showDialog<void>(
+  // Can't be closed with back while the download runs: leaving the screen
+  // underneath (e.g. settings) would close the client it downloads with.
+  // Closed below as its own route, never whatever happens to be on top.
+  final dialog = DialogRoute<void>(
     context: context,
     barrierDismissible: false,
-    builder: (context) => AlertDialog(
-      title: const Text('Downloading update'),
-      content: ValueListenableBuilder<double>(
-        valueListenable: progress,
-        builder: (context, value, child) => LinearProgressIndicator(
-          value: value > 0 ? value : null,
+    builder: (context) => PopScope(
+      canPop: false,
+      child: AlertDialog(
+        title: const Text('Downloading update'),
+        content: ValueListenableBuilder<double>(
+          valueListenable: progress,
+          builder: (context, value, child) => LinearProgressIndicator(
+            value: value > 0 ? value : null,
+          ),
         ),
       ),
     ),
-  ));
+  );
+  unawaited(navigator.push(dialog));
 
   try {
     await updateService.downloadAndInstall(
@@ -100,9 +108,7 @@ Future<void> _downloadWithProgress(
       );
     }
   } finally {
+    if (dialog.isActive) navigator.removeRoute(dialog);
     progress.dispose();
-    if (context.mounted) {
-      Navigator.of(context, rootNavigator: true).pop();
-    }
   }
 }

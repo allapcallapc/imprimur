@@ -14,6 +14,7 @@ import '../widgets/update_dialog.dart';
 import '../widgets/wall_canvas.dart';
 import 'frame_actions.dart';
 import 'set_screen.dart';
+import 'settings_screen.dart';
 
 /// Lists the sets (each with a small to-scale preview of its wall) and the
 /// frames that aren't in any set. Tap a set to arrange it, tap a frame to
@@ -65,9 +66,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _checkForAppUpdate() async {
     if (!UpdateService.isSupported) return;
     final updateService = UpdateService();
-    final update = await updateService.checkForUpdate();
-    if (update == null || !mounted) return;
-    await showUpdateAvailableDialog(context, updateService, update);
+    try {
+      final update = await updateService.checkForUpdate();
+      if (update == null || !mounted) return;
+      await showUpdateAvailableDialog(context, updateService, update);
+    } finally {
+      updateService.close();
+    }
   }
 
   Future<void> _load() async {
@@ -157,8 +162,10 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _disconnect() async {
-    await context.read<BackendConnection>().disconnect();
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (context) => const SettingsScreen()),
+    );
   }
 
   @override
@@ -167,13 +174,10 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: const Text('Imprimur'),
         actions: [
-          PopupMenuButton<String>(
-            onSelected: (value) {
-              if (value == 'disconnect') _disconnect();
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(value: 'disconnect', child: Text('Disconnect')),
-            ],
+          IconButton(
+            onPressed: _openSettings,
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
           ),
         ],
       ),

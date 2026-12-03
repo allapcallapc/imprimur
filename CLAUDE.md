@@ -27,8 +27,11 @@ The Flutter app (`lib/`) only ever speaks HTTP to a small backend-for-frontend
 (`backend/`: a Cloudflare Worker running Hono, backed by D1/SQLite) - it has
 no Supabase/Postgres/D1 client embedded in it, and no direct database
 credentials. `lib/services/frame_service.dart` is the *only* place that
-makes network calls, and every one of them is a REST request to the Worker
-(`GET/POST/PATCH/DELETE`, see `backend/src/index.ts` for the routes). This
+calls the Worker's data routes, and every call is a REST request
+(`GET/POST/PATCH/DELETE`, see `backend/src/index.ts` for the routes;
+`BackendConnection` only checks `GET /health` before connecting). The one
+network call that isn't to the Worker is `lib/services/update_service.dart`,
+which asks GitHub's releases for a newer APK on Android. This
 means the storage layer can change again later (D1 -> something else)
 without the app changing at all beyond `FrameService`.
 
@@ -48,8 +51,10 @@ The app itself never bakes a backend URL or passphrase into a build. Instead:
   nothing saved (first launch, or after disconnecting) - it verifies the
   URL/passphrase actually reach an Imprimur backend (`GET /health`) before
   saving them.
-- The home screen's menu has a **Disconnect** item
-  (`lib/screens/home_screen.dart`), so you can switch backends
+- The settings screen (`lib/screens/settings_screen.dart`, the home
+  screen's ⚙ button) shows the connected backend's URL and has a
+  **Disconnect** button (it also shows the app version and, on Android,
+  a **Check for updates** button), so you can switch backends
   (e.g. staging -> production) from within the app itself, not just at
   build time.
 - `env/*.json`'s `BACKEND_URL` only *pre-fills* the connect screen's URL

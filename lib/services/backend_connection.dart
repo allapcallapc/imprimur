@@ -81,9 +81,16 @@ class BackendConnection with ChangeNotifier {
     notifyListeners();
   }
 
+  /// Forgets the saved connection. The passphrase goes first: if that
+  /// fails this throws and nothing has changed (still connected). Once
+  /// it's gone the app is disconnected, even if forgetting the URL then
+  /// fails - a leftover URL is harmless (it only pre-fills the connect
+  /// screen, see [isConnected]).
   Future<void> disconnect() async {
-    await _storage.delete(key: _urlKey);
     await _storage.delete(key: _passphraseKey);
+    try {
+      await _storage.delete(key: _urlKey);
+    } catch (_) {}
     _url = null;
     _passphrase = null;
     notifyListeners();

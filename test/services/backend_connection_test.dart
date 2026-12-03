@@ -66,6 +66,40 @@ void main() {
     expect(reloaded.isConnected, isFalse);
   });
 
+  test('disconnect() that fails to forget the passphrase stays connected', () async {
+    final storage = FakeSecureStoragePlatform();
+    FlutterSecureStoragePlatform.instance = storage;
+    final connection = BackendConnection();
+    await connection.loadStored();
+    await connection.connect(url: 'https://example.com', passphrase: 'secret');
+    storage.failDeletesWith = Exception('keystore unavailable');
+
+    await expectLater(connection.disconnect(), throwsException);
+
+    expect(connection.isConnected, isTrue);
+    final reloaded = BackendConnection();
+    await reloaded.loadStored();
+    expect(reloaded.isConnected, isTrue);
+  });
+
+  test('disconnect() that forgets the passphrase but not the URL is disconnected', () async {
+    final storage = FakeSecureStoragePlatform();
+    FlutterSecureStoragePlatform.instance = storage;
+    final connection = BackendConnection();
+    await connection.loadStored();
+    await connection.connect(url: 'https://example.com', passphrase: 'secret');
+    storage
+      ..failDeletesWith = Exception('keystore unavailable')
+      ..failDeletesOf = {'imprimur_backend_url'};
+
+    await connection.disconnect();
+
+    expect(connection.isConnected, isFalse);
+    final reloaded = BackendConnection();
+    await reloaded.loadStored();
+    expect(reloaded.isConnected, isFalse);
+  });
+
   group('testConnection', () {
     test('true when /health responds 200', () async {
       final client = MockClient((request) async {

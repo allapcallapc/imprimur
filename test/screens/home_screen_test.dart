@@ -4,10 +4,14 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imprimur/main.dart';
+import 'package:imprimur/screens/connect_screen.dart';
 import 'package:imprimur/screens/home_screen.dart';
 import 'package:imprimur/screens/set_screen.dart';
+import 'package:imprimur/screens/settings_screen.dart';
 import 'package:imprimur/services/backend_connection.dart';
 import 'package:imprimur/widgets/wall_canvas.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../support/fake_backend.dart';
@@ -17,6 +21,14 @@ import '../support/fake_secure_storage_platform.dart';
 void main() {
   setUp(() {
     FlutterSecureStoragePlatform.instance = FakeSecureStoragePlatform();
+    // Settings (opened from home) shows the app version.
+    PackageInfo.setMockInitialValues(
+      appName: 'Imprimur',
+      packageName: 'com.imprimur.app',
+      version: '0.3.0',
+      buildNumber: '1',
+      buildSignature: '',
+    );
   });
 
   Future<void> pumpHome(
@@ -302,12 +314,43 @@ void main() {
     expect(backend.requestsTo('PUT', '/frames/1/photo'), isEmpty);
   });
 
-  testWidgets('disconnects from the menu', (tester) async {
+  testWidgets('the settings button opens settings', (tester) async {
     await pumpHome(tester, FakeBackend());
 
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Disconnect'));
-    await tester.pumpAndSettle();
+
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.text('https://example.com'), findsOneWidget);
+    expect(find.text('Version 0.3.0'), findsOneWidget);
   });
+
+  testWidgets('disconnecting from settings leads back to the connect screen', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    // A saved connection, as after an earlier launch.
+    final earlier = BackendConnection();
+    await earlier.loadStored();
+    await earlier.connect(url: 'https://example.com', passphrase: 'letmein');
+
+    // The whole app, so this goes through its real screen switching.
+    await tester.pumpWidget(const ImprimurApp());
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Disconnect'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Disconnect'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ConnectScreen), findsOneWidget);
+    expect(find.byType(SettingsScreen), findsNothing);
+    expect(find.byType(HomeScreen), findsNothing);
+  },
+      // Not Android: the app checks GitHub for updates at launch there, and
+      // a test shouldn't make that real request.
+      variant: TargetPlatformVariant.only(TargetPlatform.linux));
 }
