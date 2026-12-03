@@ -8,8 +8,10 @@ import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage
 class FakeSecureStoragePlatform extends FlutterSecureStoragePlatform {
   final Map<String, String> _values = {};
 
-  /// When set, [delete] throws this (e.g. a keystore error).
+  /// When set, [delete] throws this (e.g. a keystore error) - for every
+  /// key, or only those in [failDeletesOf] when that is set.
   Object? failDeletesWith;
+  Set<String>? failDeletesOf;
 
   @override
   Future<void> write({
@@ -41,7 +43,9 @@ class FakeSecureStoragePlatform extends FlutterSecureStoragePlatform {
     required String key,
     required Map<String, String> options,
   }) async {
-    if (failDeletesWith != null) throw failDeletesWith!;
+    if (failDeletesWith != null && (failDeletesOf?.contains(key) ?? true)) {
+      throw failDeletesWith!;
+    }
     _values.remove(key);
   }
 

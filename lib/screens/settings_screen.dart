@@ -22,7 +22,10 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  late final UpdateService _updateService = widget.updateService ?? UpdateService();
+  /// Made on first use only (most visits never check for updates).
+  UpdateService? _ownUpdateService;
+  UpdateService get _updateService =>
+      widget.updateService ?? (_ownUpdateService ??= UpdateService());
   String? _version;
   bool _checkingForUpdate = false;
   String? _updateStatus;
@@ -40,7 +43,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void dispose() {
     // Only the one made here: an injected service belongs to its caller.
-    if (widget.updateService == null) _updateService.close();
+    _ownUpdateService?.close();
     super.dispose();
   }
 
@@ -95,11 +98,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final navigator = Navigator.of(context);
       try {
         await connection.disconnect();
-      } catch (e) {
+      } catch (_) {
         // Still connected: stay here and say so.
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Could not disconnect: $e')),
+            const SnackBar(
+              content: Text("Couldn't disconnect: this device's secure storage failed. Try again."),
+            ),
           );
         }
         return;

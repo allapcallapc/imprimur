@@ -66,9 +66,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _checkForAppUpdate() async {
     if (!UpdateService.isSupported) return;
     final updateService = UpdateService();
-    final update = await updateService.checkForUpdate();
-    if (update == null || !mounted) return;
-    await showUpdateAvailableDialog(context, updateService, update);
+    try {
+      final update = await updateService.checkForUpdate();
+      if (update == null || !mounted) return;
+      await showUpdateAvailableDialog(context, updateService, update);
+    } finally {
+      updateService.close();
+    }
   }
 
   Future<void> _load() async {

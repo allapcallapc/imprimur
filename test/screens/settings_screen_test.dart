@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -113,9 +114,25 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Disconnect'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Could not disconnect'), findsOneWidget);
+    expect(find.textContaining("Couldn't disconnect"), findsOneWidget);
+    expect(find.textContaining('keystore unavailable'), findsNothing);
     expect(connection.isConnected, isTrue);
     expect(find.byType(SettingsScreen), findsOneWidget);
+  });
+
+  testWidgets('forgetting the passphrase is enough to disconnect', (tester) async {
+    await pumpSettings(tester);
+    storage
+      ..failDeletesWith = Exception('keystore unavailable')
+      ..failDeletesOf = {'imprimur_backend_url'};
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Disconnect'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Disconnect'));
+    await tester.pumpAndSettle();
+
+    expect(connection.isConnected, isFalse);
+    expect(find.byType(SettingsScreen), findsNothing);
   });
 
   testWidgets('a double tap on Disconnect asks only once', (tester) async {
@@ -183,8 +200,55 @@ void main() {
     expect(find.textContaining('Version 0.4.0 is out but not ready'), findsOneWidget);
   }, variant: android);
 
+  testWidgets('back doesn\'t interrupt the download, and its end closes only its dialog', (tester) async {
+    final download = Completer<void>();
+    await checkForUpdates(tester, _SlowDownloadUpdates(download.future));
+    await tester.tap(find.text('Update now'));
+    // The progress bar spins until the download reports progress, so this
+    // never settles: pump past the dialog transitions instead.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Downloading update'), findsOneWidget);
+
+    // Back neither closes the progress dialog nor leaves settings under it.
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Downloading update'), findsOneWidget);
+    expect(find.byType(SettingsScreen), findsOneWidget);
+
+    download.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Downloading update'), findsNothing);
+    expect(find.byType(SettingsScreen), findsOneWidget);
+  }, variant: android);
+
   testWidgets('has no update check where updates can\'t be installed (web, desktop)', (tester) async {
     await pumpSettings(tester);
     expect(find.text('Check for updates'), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+}
+
+/// Offers v0.4.0 (permission already granted) and downloads it until
+/// [download] completes.
+class _SlowDownloadUpdates extends UpdateService {
+  _SlowDownloadUpdates(this.download)
+      : super(
+          httpClient: MockClient((_) async => http.Response(
+                jsonEncode({
+                  'tag_name': 'v0.4.0',
+                  'assets': [
+                    {'name': 'app-release.apk', 'browser_download_url': 'https://example.com/a.apk'},
+                  ],
+                }),
+                200,
+              )),
+        );
+
+  final Future<void> download;
+
+  @override
+  Future<bool> isInstallPermissionGranted() async => true;
+
+  @override
+  Future<void> downloadAndInstall(UpdateInfo update, {void Function(double progress)? onProgress}) => download;
 }

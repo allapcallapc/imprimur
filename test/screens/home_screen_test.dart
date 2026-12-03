@@ -349,5 +349,8 @@ void main() {
     expect(find.byType(ConnectScreen), findsOneWidget);
     expect(find.byType(SettingsScreen), findsNothing);
     expect(find.byType(HomeScreen), findsNothing);
-  });
+  },
+      // Not Android: the app checks GitHub for updates at launch there, and
+      // a test shouldn't make that real request.
+      variant: TargetPlatformVariant.only(TargetPlatform.linux));
 }

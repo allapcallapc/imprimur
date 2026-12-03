@@ -27,8 +27,11 @@ The Flutter app (`lib/`) only ever speaks HTTP to a small backend-for-frontend
 (`backend/`: a Cloudflare Worker running Hono, backed by D1/SQLite) - it has
 no Supabase/Postgres/D1 client embedded in it, and no direct database
 credentials. `lib/services/frame_service.dart` is the *only* place that
-makes network calls, and every one of them is a REST request to the Worker
-(`GET/POST/PATCH/DELETE`, see `backend/src/index.ts` for the routes). This
+calls the Worker's data routes, and every call is a REST request
+(`GET/POST/PATCH/DELETE`, see `backend/src/index.ts` for the routes;
+`BackendConnection` only checks `GET /health` before connecting). The one
+network call that isn't to the Worker is `lib/services/update_service.dart`,
+which asks GitHub's releases for a newer APK on Android. This
 means the storage layer can change again later (D1 -> something else)
 without the app changing at all beyond `FrameService`.
 
