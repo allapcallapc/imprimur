@@ -7,6 +7,17 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
+/// Why [UpdateService.checkForUpdateOrThrow] couldn't tell whether there's
+/// an update - a message to show as is.
+class UpdateCheckException implements Exception {
+  const UpdateCheckException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// A newer release found on GitHub, ready to be downloaded and installed.
 class UpdateInfo {
   const UpdateInfo({required this.version, required this.downloadUrl});
@@ -31,39 +42,69 @@ class UpdateService {
   static bool get isSupported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  /// A newer release, or null when there's none or the check failed - for
+  /// the quiet check at launch, which shouldn't bother anyone with errors.
   Future<UpdateInfo?> checkForUpdate() async {
-    if (!isSupported) return null;
     try {
-      final response = await _httpClient
+      return await checkForUpdateOrThrow();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// A newer release, or null when the installed version is the latest.
+  /// Unlike [checkForUpdate], a check that couldn't be done throws an
+  /// [UpdateCheckException] saying why, so "Check for updates" never says
+  /// "up to date" when it couldn't tell.
+  Future<UpdateInfo?> checkForUpdateOrThrow() async {
+    if (!isSupported) return null;
+    final http.Response response;
+    try {
+      response = await _httpClient
           .get(
             Uri.parse('https://api.github.com/repos/$_repo/releases/latest'),
             headers: {'Accept': 'application/vnd.github+json'},
           )
           .timeout(const Duration(seconds: 10));
-      if (response.statusCode != 200) return null;
+    } catch (_) {
+      throw const UpdateCheckException("Couldn't check for updates: GitHub could not be reached. Check your connection.");
+    }
+    if (response.statusCode != 200) {
+      throw UpdateCheckException("Couldn't check for updates: GitHub answered with an error (HTTP ${response.statusCode}).");
+    }
 
+    final String latestVersion;
+    final String? downloadUrl;
+    try {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       final tag = (json['tag_name'] as String?)?.trim();
-      if (tag == null || tag.isEmpty) return null;
-      final latestVersion = tag.startsWith('v') ? tag.substring(1) : tag;
-
+      if (tag == null || tag.isEmpty) throw const FormatException('no tag');
+      latestVersion = tag.startsWith('v') ? tag.substring(1) : tag;
       final assets = (json['assets'] as List?) ?? [];
       final apkAssets = assets
           .cast<Map<String, dynamic>>()
           .where((a) => (a['name'] as String?)?.endsWith('.apk') ?? false);
-      final downloadUrl = apkAssets.isEmpty
+      downloadUrl = apkAssets.isEmpty
           ? null
           : apkAssets.first['browser_download_url'] as String?;
-      if (downloadUrl == null) return null;
-
-      final currentVersion = (await PackageInfo.fromPlatform()).version;
-      if (!_isNewer(latestVersion, currentVersion)) return null;
-
-      return UpdateInfo(version: latestVersion, downloadUrl: downloadUrl);
-    } catch (e) {
-      return null;
+    } catch (_) {
+      throw const UpdateCheckException("Couldn't check for updates: GitHub's answer could not be read.");
     }
+
+    final currentVersion = (await PackageInfo.fromPlatform()).version;
+    if (!_isNewer(latestVersion, currentVersion)) return null;
+    if (downloadUrl == null) {
+      // A release is published as a draft first and its APK attached
+      // before it goes public, so this is rare - but it's not "up to date".
+      throw UpdateCheckException(
+        'Version $latestVersion is out but not ready to download yet. Try again in a few minutes.',
+      );
+    }
+    return UpdateInfo(version: latestVersion, downloadUrl: downloadUrl);
   }
+
+  /// Closes the HTTP client; the service can't be used afterwards.
+  void close() => _httpClient.close();
 
   bool _isNewer(String latest, String current) {
     final latestParts = _parseVersion(latest);

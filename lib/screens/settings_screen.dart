@@ -27,15 +27,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _checkingForUpdate = false;
   String? _updateStatus;
 
+  /// While the confirm dialog is up or the disconnect runs, so a double tap
+  /// doesn't do it twice.
+  bool _disconnecting = false;
+
   @override
   void initState() {
     super.initState();
     _loadVersion();
   }
 
+  @override
+  void dispose() {
+    // Only the one made here: an injected service belongs to its caller.
+    if (widget.updateService == null) _updateService.close();
+    super.dispose();
+  }
+
   Future<void> _loadVersion() async {
-    final info = await PackageInfo.fromPlatform();
-    if (mounted) setState(() => _version = info.version);
+    String version;
+    try {
+      version = (await PackageInfo.fromPlatform()).version;
+    } catch (_) {
+      version = 'unknown';
+    }
+    if (mounted) setState(() => _version = version);
   }
 
   Future<void> _checkForUpdates() async {
@@ -43,30 +59,57 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _checkingForUpdate = true;
       _updateStatus = null;
     });
-    final update = await _updateService.checkForUpdate();
-    if (!mounted) return;
-    setState(() {
-      _checkingForUpdate = false;
-      _updateStatus = update == null ? "You're up to date." : null;
-    });
-    if (update != null) {
+    UpdateInfo? update;
+    String? status;
+    try {
+      update = await _updateService.checkForUpdateOrThrow();
+      if (update == null) status = "You're up to date.";
+    } on UpdateCheckException catch (e) {
+      status = e.message;
+    } catch (_) {
+      status = "Couldn't check for updates.";
+    } finally {
+      if (mounted) {
+        setState(() {
+          _checkingForUpdate = false;
+          _updateStatus = status;
+        });
+      }
+    }
+    if (update != null && mounted) {
       await showUpdateAvailableDialog(context, _updateService, update);
     }
   }
 
   Future<void> _disconnect() async {
-    final confirmed = await confirm(
-      context,
-      title: 'Disconnect from the backend?',
-      message: "You'll need to enter the URL and passphrase again to reconnect.",
-      action: 'Disconnect',
-    );
-    if (!confirmed || !mounted) return;
-    final connection = context.read<BackendConnection>();
-    // Back to the app's first screen, which becomes the connect screen
-    // once disconnected - not left on top of it.
-    Navigator.of(context).popUntil((route) => route.isFirst);
-    await connection.disconnect();
+    setState(() => _disconnecting = true);
+    try {
+      final confirmed = await confirm(
+        context,
+        title: 'Disconnect from the backend?',
+        message: "You'll need to enter the URL and passphrase again to reconnect.",
+        action: 'Disconnect',
+      );
+      if (!confirmed || !mounted) return;
+      final connection = context.read<BackendConnection>();
+      final navigator = Navigator.of(context);
+      try {
+        await connection.disconnect();
+      } catch (e) {
+        // Still connected: stay here and say so.
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not disconnect: $e')),
+          );
+        }
+        return;
+      }
+      // Back to the app's first screen, which is now the connect screen -
+      // not left on top of it.
+      navigator.popUntil((route) => route.isFirst);
+    } finally {
+      if (mounted) setState(() => _disconnecting = false);
+    }
   }
 
   @override
@@ -96,7 +139,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Align(
               alignment: Alignment.centerLeft,
               child: OutlinedButton.icon(
-                onPressed: url == null ? null : _disconnect,
+                onPressed: url == null || _disconnecting ? null : _disconnect,
                 icon: const Icon(Icons.link_off),
                 label: const Text('Disconnect'),
               ),

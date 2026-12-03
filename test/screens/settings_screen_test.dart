@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,9 +15,11 @@ import '../support/fake_secure_storage_platform.dart';
 
 void main() {
   late BackendConnection connection;
+  late FakeSecureStoragePlatform storage;
 
   setUp(() async {
-    FlutterSecureStoragePlatform.instance = FakeSecureStoragePlatform();
+    storage = FakeSecureStoragePlatform();
+    FlutterSecureStoragePlatform.instance = storage;
     PackageInfo.setMockInitialValues(
       appName: 'Imprimur',
       packageName: 'com.imprimur.app',
@@ -103,37 +104,87 @@ void main() {
     expect(find.byType(SettingsScreen), findsOneWidget);
   });
 
-  group('on Android', () {
-    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.android);
-    tearDown(() => debugDefaultTargetPlatformOverride = null);
+  testWidgets('says why it couldn\'t disconnect, and stays connected', (tester) async {
+    await pumpSettings(tester);
+    storage.failDeletesWith = Exception('keystore unavailable');
 
-    testWidgets('says when the app is up to date', (tester) async {
-      await pumpSettings(tester, updates: updatesAnswering('v0.3.0'));
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Disconnect'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Disconnect'));
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Check for updates'));
-      await tester.pumpAndSettle();
-
-      expect(find.text("You're up to date."), findsOneWidget);
-      debugDefaultTargetPlatformOverride = null;
-    });
-
-    testWidgets('offers a newer release', (tester) async {
-      await pumpSettings(tester, updates: updatesAnswering('v0.4.0'));
-
-      await tester.tap(find.text('Check for updates'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Version 0.4.0 is available. Update now?'), findsOneWidget);
-      await tester.tap(find.text('Later'));
-      await tester.pumpAndSettle();
-      debugDefaultTargetPlatformOverride = null;
-    });
+    expect(find.textContaining('Could not disconnect'), findsOneWidget);
+    expect(connection.isConnected, isTrue);
+    expect(find.byType(SettingsScreen), findsOneWidget);
   });
+
+  testWidgets('a double tap on Disconnect asks only once', (tester) async {
+    await pumpSettings(tester);
+
+    final button = find.widgetWithText(OutlinedButton, 'Disconnect');
+    await tester.tap(button);
+    await tester.pump();
+    await tester.tap(button, warnIfMissed: false);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Disconnect from the backend?'), findsOneWidget);
+  });
+
+  final android = TargetPlatformVariant.only(TargetPlatform.android);
+
+  Future<void> checkForUpdates(WidgetTester tester, UpdateService updates) async {
+    await pumpSettings(tester, updates: updates);
+    await tester.tap(find.text('Check for updates'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('says when the app is up to date', (tester) async {
+    await checkForUpdates(tester, updatesAnswering('v0.3.0'));
+
+    expect(find.text("You're up to date."), findsOneWidget);
+  }, variant: android);
+
+  testWidgets('offers a newer release', (tester) async {
+    await checkForUpdates(tester, updatesAnswering('v0.4.0'));
+
+    expect(find.text('Version 0.4.0 is available. Update now?'), findsOneWidget);
+    await tester.tap(find.text('Later'));
+    await tester.pumpAndSettle();
+  }, variant: android);
+
+  testWidgets('says the check failed, rather than "up to date"', (tester) async {
+    await checkForUpdates(
+      tester,
+      UpdateService(httpClient: MockClient((_) async => http.Response('rate limited', 403))),
+    );
+
+    expect(find.text("You're up to date."), findsNothing);
+    expect(find.textContaining("Couldn't check for updates"), findsOneWidget);
+    expect(find.textContaining('HTTP 403'), findsOneWidget);
+    // The button is back, to try again.
+    expect(find.text('Check for updates'), findsOneWidget);
+  }, variant: android);
+
+  testWidgets('says when GitHub can\'t be reached', (tester) async {
+    await checkForUpdates(
+      tester,
+      UpdateService(httpClient: MockClient((_) async => throw http.ClientException('offline'))),
+    );
+
+    expect(find.textContaining('GitHub could not be reached'), findsOneWidget);
+  }, variant: android);
+
+  testWidgets('a newer release without its APK yet is not "up to date"', (tester) async {
+    await checkForUpdates(
+      tester,
+      UpdateService(httpClient: MockClient((_) async => http.Response(jsonEncode({'tag_name': 'v0.4.0', 'assets': []}), 200))),
+    );
+
+    expect(find.textContaining('Version 0.4.0 is out but not ready'), findsOneWidget);
+  }, variant: android);
 
   testWidgets('has no update check where updates can\'t be installed (web, desktop)', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     await pumpSettings(tester);
     expect(find.text('Check for updates'), findsNothing);
-    debugDefaultTargetPlatformOverride = null;
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 }
