@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imprimur/screens/home_screen.dart';
 import 'package:imprimur/screens/set_screen.dart';
+import 'package:imprimur/screens/settings_screen.dart';
 import 'package:imprimur/services/backend_connection.dart';
 import 'package:imprimur/widgets/wall_canvas.dart';
 import 'package:provider/provider.dart';
@@ -302,12 +303,13 @@ void main() {
     expect(backend.requestsTo('PUT', '/frames/1/photo'), isEmpty);
   });
 
-  testWidgets('disconnects from the menu', (tester) async {
+  testWidgets('the settings button opens settings', (tester) async {
     await pumpHome(tester, FakeBackend());
 
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Disconnect'));
-    await tester.pumpAndSettle();
+
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.text('https://example.com'), findsOneWidget);
   });
 }

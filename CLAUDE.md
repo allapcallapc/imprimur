@@ -48,8 +48,10 @@ The app itself never bakes a backend URL or passphrase into a build. Instead:
   nothing saved (first launch, or after disconnecting) - it verifies the
   URL/passphrase actually reach an Imprimur backend (`GET /health`) before
   saving them.
-- The home screen's menu has a **Disconnect** item
-  (`lib/screens/home_screen.dart`), so you can switch backends
+- The settings screen (`lib/screens/settings_screen.dart`, the home
+  screen's ⚙ button) shows the connected backend's URL and has a
+  **Disconnect** button (it also shows the app version and, on Android,
+  a **Check for updates** button), so you can switch backends
   (e.g. staging -> production) from within the app itself, not just at
   build time.
 - `env/*.json`'s `BACKEND_URL` only *pre-fills* the connect screen's URL

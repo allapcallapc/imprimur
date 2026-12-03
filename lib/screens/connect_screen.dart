@@ -5,7 +5,7 @@ import '../config/backend_config.dart';
 import '../services/backend_connection.dart';
 
 /// Shown whenever the app has no saved backend connection - first launch,
-/// or after disconnecting (see the home screen's menu). Verifies the URL + passphrase actually reach an Imprimur
+/// or after disconnecting (see the settings screen). Verifies the URL + passphrase actually reach an Imprimur
 /// backend before saving them.
 class ConnectScreen extends StatefulWidget {
   const ConnectScreen({super.key});
