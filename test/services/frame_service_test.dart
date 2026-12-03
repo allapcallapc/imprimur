@@ -56,7 +56,8 @@ void main() {
       final frames = await service.listFrames();
 
       expect(frames.single.name, 'Frame 1');
-      expect(frames.single.sizeLabel, '8 × 10 in');
+      expect(frames.single.widthMm, closeTo(203.2, 1e-9));
+      expect(frames.single.unit, LengthUnit.inch);
     });
 
     test('addFrame POSTs the draft', () async {
@@ -195,7 +196,8 @@ void main() {
         service.setPhoto(1, Uint8List(FrameService.maxPhotoBytes + 1)),
         throwsA(isA<FrameServiceException>()
             .having((e) => e.statusCode, 'statusCode', 413)
-            .having((e) => e.message, 'message', 'The photo must be at most 25 MB.')),
+            .having((e) => e.message, 'message', 'The photo must be at most 25 MB.')
+            .having((e) => e.code, 'code', 'photo_too_large')),
       );
     });
 
@@ -309,13 +311,15 @@ void main() {
   });
 
   group('errors', () {
-    test('throw with the server message', () async {
-      final service = serviceAnswering(401, {'error': 'Unauthorized'}, (_) {});
+    test('throw with the server message, its code and what failed', () async {
+      final service = serviceAnswering(401, {'error': 'Unauthorized', 'code': 'unauthorized'}, (_) {});
 
       expect(
         service.listFrames(),
         throwsA(isA<FrameServiceException>()
             .having((e) => e.message, 'message', 'Unauthorized')
+            .having((e) => e.code, 'code', 'unauthorized')
+            .having((e) => e.request, 'request', FrameRequest.loadFrames)
             .having((e) => e.statusCode, 'statusCode', 401)
             .having((e) => e.toString(), 'toString', 'Unauthorized (HTTP 401)')),
       );
@@ -325,17 +329,24 @@ void main() {
       final client = MockClient((request) async => http.Response('oops', 500));
       final service = FrameService(connection: connection, httpClient: client);
 
-      for (final call in <Future<Object?> Function()>[
-        service.listSets,
-        () => service.addSet('x'),
-        () => service.renameSet(1, 'x'),
-        () => service.deleteSet(1),
-        () => service.moveFrame(1, 0, 0),
-        () => service.deleteFrame(1),
-        () => service.setPhoto(1, Uint8List(1)),
-        () => service.removePhoto(1),
-      ]) {
-        await expectLater(call(), throwsA(isA<FrameServiceException>()));
+      final calls = <FrameRequest, Future<Object?> Function()>{
+        FrameRequest.loadSets: service.listSets,
+        FrameRequest.addSet: () => service.addSet('x'),
+        FrameRequest.renameSet: () => service.renameSet(1, 'x'),
+        FrameRequest.deleteSet: () => service.deleteSet(1),
+        FrameRequest.saveFrame: () => service.moveFrame(1, 0, 0),
+        FrameRequest.deleteFrame: () => service.deleteFrame(1),
+        FrameRequest.savePhoto: () => service.setPhoto(1, Uint8List(1)),
+        FrameRequest.removePhoto: () => service.removePhoto(1),
+      };
+      for (final MapEntry(key: request, value: call) in calls.entries) {
+        await expectLater(
+          call(),
+          throwsA(isA<FrameServiceException>()
+              .having((e) => e.request, 'request', request)
+              .having((e) => e.message, 'message', request.failureMessage)
+              .having((e) => e.code, 'code', isNull)),
+        );
       }
     });
   });

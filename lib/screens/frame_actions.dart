@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models/frame.dart';
+import '../l10n/l10n.dart';
 import '../models/frame_set.dart';
 import '../services/frame_service.dart';
 import '../services/photo_picker.dart';
@@ -21,6 +22,7 @@ Future<bool> showFrameActions(
   List<FrameSet> sets,
   Frame frame,
 ) async {
+  final l10n = context.l10n;
   final choice = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
@@ -31,7 +33,7 @@ Future<bool> showFrameActions(
         children: [
           ListTile(
             title: Text(frame.name, style: Theme.of(context).textTheme.titleMedium),
-            subtitle: Text(frame.sizeLabel),
+            subtitle: Text(l10n.sizeOf(frame)),
           ),
           if (frame.hasPhoto)
             Padding(
@@ -53,18 +55,18 @@ Future<bool> showFrameActions(
             ),
           ListTile(
             leading: const Icon(Icons.add_photo_alternate_outlined),
-            title: Text(frame.hasPhoto ? 'Replace photo' : 'Choose a photo'),
+            title: Text(frame.hasPhoto ? l10n.replacePhoto : l10n.choosePhoto),
             onTap: () => Navigator.pop(context, 'photo'),
           ),
           if (frame.hasPhoto)
             ListTile(
               leading: const Icon(Icons.hide_image_outlined),
-              title: const Text('Remove photo'),
+              title: Text(l10n.removePhoto),
               onTap: () => Navigator.pop(context, 'remove-photo'),
             ),
           ListTile(
             leading: const Icon(Icons.edit_outlined),
-            title: const Text('Edit frame'),
+            title: Text(l10n.editFrame),
             onTap: () => Navigator.pop(context, 'edit'),
           ),
         ],
@@ -91,11 +93,11 @@ Future<bool> choosePhoto(
   final Uint8List? picked;
   try {
     picked = await picker.pick();
-  } catch (e) {
+  } catch (_) {
     // E.g. photo access denied, or the file can't be read.
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not open your photos: $e')),
+        SnackBar(content: Text(context.l10n.couldNotOpenPhotos)),
       );
     }
     return false;
@@ -107,14 +109,14 @@ Future<bool> choosePhoto(
   showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (context) => const PopScope(
+    builder: (context) => PopScope(
       canPop: false,
       child: AlertDialog(
         content: Row(
           children: [
-            CircularProgressIndicator(),
-            SizedBox(width: 20),
-            Expanded(child: Text('Uploading the photo…')),
+            const CircularProgressIndicator(),
+            const SizedBox(width: 20),
+            Expanded(child: Text(context.l10n.uploadingPhoto)),
           ],
         ),
       ),
@@ -132,11 +134,12 @@ Future<bool> removePhoto(
   FrameService service,
   Frame frame,
 ) async {
+  final l10n = context.l10n;
   final confirmed = await confirm(
     context,
-    title: 'Remove the photo from "${frame.name}"?',
-    message: 'The photo is deleted from Imprimur. The copy in your gallery is kept.',
-    action: 'Remove',
+    title: l10n.removePhotoTitle(frame.name),
+    message: l10n.removePhotoMessage,
+    action: l10n.remove,
   );
   if (!confirmed || !context.mounted) return false;
   return runWithSnackbar(context, () => service.removePhoto(frame.id));
@@ -163,11 +166,12 @@ Future<bool> editFrame(
   final result = await showFrameDialog(context, sets: sets, frame: frame);
   if (result == null || !context.mounted) return false;
   if (result.delete) {
+    final l10n = context.l10n;
     final confirmed = await confirm(
       context,
-      title: 'Delete "${frame.name}"?',
-      message: 'The frame is removed for good.',
-      action: 'Delete',
+      title: l10n.deleteNamedTitle(frame.name),
+      message: l10n.deleteFrameMessage,
+      action: l10n.delete,
     );
     if (!confirmed || !context.mounted) return false;
     return runWithSnackbar(context, () => service.deleteFrame(frame.id));
@@ -175,8 +179,8 @@ Future<bool> editFrame(
   return runWithSnackbar(context, () => service.updateFrame(frame.id, result.draft!));
 }
 
-/// Runs [action]; on failure shows its error in a snackbar. Returns whether
-/// it succeeded.
+/// Runs [action]; on failure shows its error in a snackbar, in the user's
+/// language. Returns whether it succeeded.
 Future<bool> runWithSnackbar(
   BuildContext context,
   Future<Object?> Function() action,
@@ -187,7 +191,7 @@ Future<bool> runWithSnackbar(
   } catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
+        SnackBar(content: Text(context.l10n.describeError(e))),
       );
     }
     return false;
@@ -208,7 +212,7 @@ Future<bool> confirm(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.cancel),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, true),

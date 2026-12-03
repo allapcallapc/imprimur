@@ -1,0 +1,491 @@
+{
+  "@@locale": "en",
+  "cancel": "Cancel",
+  "@cancel": {
+    "description": "Closes a dialog without doing anything."
+  },
+  "add": "Add",
+  "@add": {
+    "description": "Confirms adding something new (a set, a frame); also the + button tooltip."
+  },
+  "save": "Save",
+  "@save": {
+    "description": "Confirms saving changes."
+  },
+  "delete": "Delete",
+  "@delete": {
+    "description": "Confirms deleting something."
+  },
+  "retry": "Retry",
+  "@retry": {
+    "description": "Tries loading again after an error."
+  },
+  "nameLabel": "Name",
+  "@nameLabel": {
+    "description": "Label of a name field (set or frame)."
+  },
+  "deleteNamedTitle": "Delete \"{name}\"?",
+  "@deleteNamedTitle": {
+    "description": "Asks before deleting a set or frame.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "connectTitle": "Connect to your Imprimur backend",
+  "@connectTitle": {
+    "description": "Heading of the connect screen. The backend is the server the user runs."
+  },
+  "backendUrlLabel": "Backend URL",
+  "@backendUrlLabel": {
+    "description": "Label of the backend URL field."
+  },
+  "passphraseLabel": "Passphrase",
+  "@passphraseLabel": {
+    "description": "Label of the passphrase field."
+  },
+  "connectButton": "Connect",
+  "@connectButton": {
+    "description": "Button that connects to the backend."
+  },
+  "connectMissingFields": "Enter both the backend URL and passphrase.",
+  "@connectMissingFields": {
+    "description": "Shown when a connect field is empty."
+  },
+  "connectFailed": "Could not reach an Imprimur backend at that URL with that passphrase.",
+  "@connectFailed": {
+    "description": "Shown when the URL/passphrase do not reach a backend."
+  },
+  "settingsTooltip": "Settings",
+  "@settingsTooltip": {
+    "description": "Tooltip of the settings button."
+  },
+  "newSet": "New set",
+  "@newSet": {
+    "description": "Creates a set (a group of frames hung together on one wall)."
+  },
+  "newSetSubtitle": "A group of frames on one wall",
+  "@newSetSubtitle": {
+    "description": "Explains what a set is."
+  },
+  "newFrame": "New frame",
+  "@newFrame": {
+    "description": "Creates a frame; also the frame dialog title."
+  },
+  "homeEmpty": "No sets yet. Tap + to create a set for one of your walls.",
+  "@homeEmpty": {
+    "description": "Home screen with nothing in it."
+  },
+  "setsHeading": "Sets",
+  "@setsHeading": {
+    "description": "Heading of the list of sets."
+  },
+  "noSetsYet": "No sets yet. Tap + to create one.",
+  "@noSetsYet": {
+    "description": "When there are frames but no sets."
+  },
+  "framesWithoutSet": "Frames without a set",
+  "@framesWithoutSet": {
+    "description": "Heading of the frames that are in no set."
+  },
+  "frameCount": "{count, plural, =1{1 frame} other{{count} frames}}",
+  "@frameCount": {
+    "description": "How many frames a set has.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "replacePhoto": "Replace photo",
+  "@replacePhoto": {
+    "description": "Frame menu: picks another photo."
+  },
+  "choosePhoto": "Choose a photo",
+  "@choosePhoto": {
+    "description": "Frame menu: picks a photo for a frame without one."
+  },
+  "removePhoto": "Remove photo",
+  "@removePhoto": {
+    "description": "Frame menu: takes the photo out of the frame."
+  },
+  "editFrame": "Edit frame",
+  "@editFrame": {
+    "description": "Frame menu item; also the frame dialog title when editing."
+  },
+  "couldNotOpenPhotos": "Could not open your photos.",
+  "@couldNotOpenPhotos": {
+    "description": "When the gallery cannot be opened (e.g. access denied)."
+  },
+  "uploadingPhoto": "Uploading the photo…",
+  "@uploadingPhoto": {
+    "description": "While a photo uploads."
+  },
+  "removePhotoTitle": "Remove the photo from \"{name}\"?",
+  "@removePhotoTitle": {
+    "description": "Asks before removing a frame's photo.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "removePhotoMessage": "The photo is deleted from Imprimur. The copy in your gallery is kept.",
+  "@removePhotoMessage": {
+    "description": "Explains removing a photo."
+  },
+  "remove": "Remove",
+  "@remove": {
+    "description": "Confirms removing a photo."
+  },
+  "deleteFrameMessage": "The frame is removed for good.",
+  "@deleteFrameMessage": {
+    "description": "Explains deleting a frame."
+  },
+  "addExistingFrame": "Or add a frame without a set:",
+  "@addExistingFrame": {
+    "description": "Above the frames that can be added to this set."
+  },
+  "renameSet": "Rename set",
+  "@renameSet": {
+    "description": "Set menu item and dialog title."
+  },
+  "deleteSet": "Delete set",
+  "@deleteSet": {
+    "description": "Set menu item."
+  },
+  "deleteSetMessage": "Its frames are kept, without a set.",
+  "@deleteSetMessage": {
+    "description": "Explains deleting a set."
+  },
+  "addFrameTooltip": "Add frame",
+  "@addFrameTooltip": {
+    "description": "Tooltip of the set screen's + button."
+  },
+  "setEmpty": "No frames in this set yet. Tap + to add one.",
+  "@setEmpty": {
+    "description": "A set with no frames."
+  },
+  "setHint": "Drag a frame to place it like on your wall. Tap it to give it a photo or edit it.",
+  "@setHint": {
+    "description": "Help above the wall."
+  },
+  "enterName": "Enter a name",
+  "@enterName": {
+    "description": "Name field left empty."
+  },
+  "outerSize": "Outer size of the frame",
+  "@outerSize": {
+    "description": "Above the unit choice and size fields."
+  },
+  "inches": "Inches",
+  "@inches": {
+    "description": "Unit choice."
+  },
+  "centimeters": "Centimeters",
+  "@centimeters": {
+    "description": "Unit choice."
+  },
+  "widthLabel": "Width",
+  "@widthLabel": {
+    "description": "Frame width field."
+  },
+  "heightLabel": "Height",
+  "@heightLabel": {
+    "description": "Frame height field."
+  },
+  "setLabel": "Set",
+  "@setLabel": {
+    "description": "Which set the frame hangs in."
+  },
+  "noSet": "No set",
+  "@noSet": {
+    "description": "The frame is in no set."
+  },
+  "enterSize": "Enter a size",
+  "@enterSize": {
+    "description": "Size field empty or not a positive number."
+  },
+  "atMostSize": "At most {size}",
+  "@atMostSize": {
+    "description": "Size over the largest accepted, e.g. \"At most 118.11 in\".",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "unitInchShort": "in",
+  "@unitInchShort": {
+    "description": "Short inch unit, after a number."
+  },
+  "unitCmShort": "cm",
+  "@unitCmShort": {
+    "description": "Short centimetre unit, after a number."
+  },
+  "decimalSeparator": ".",
+  "@decimalSeparator": {
+    "description": "Decimal separator for sizes."
+  },
+  "frameSize": "{width} × {height} {unit}",
+  "@frameSize": {
+    "description": "A frame's size, e.g. \"8 × 10 in\".",
+    "placeholders": {
+      "width": {
+        "type": "String"
+      },
+      "height": {
+        "type": "String"
+      },
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsTitle": "Settings",
+  "@settingsTitle": {
+    "description": "Settings screen title."
+  },
+  "backendHeading": "Backend",
+  "@backendHeading": {
+    "description": "Settings section about the connected backend."
+  },
+  "notConnected": "Not connected",
+  "@notConnected": {
+    "description": "No backend connected."
+  },
+  "backendSubtitle": "Frames, sets and photos are stored here.",
+  "@backendSubtitle": {
+    "description": "Under the backend URL."
+  },
+  "disconnect": "Disconnect",
+  "@disconnect": {
+    "description": "Disconnects from the backend."
+  },
+  "disconnectTitle": "Disconnect from the backend?",
+  "@disconnectTitle": {
+    "description": "Asks before disconnecting."
+  },
+  "disconnectMessage": "You'll need to enter the URL and passphrase again to reconnect.",
+  "@disconnectMessage": {
+    "description": "Explains disconnecting."
+  },
+  "disconnectFailed": "Couldn't disconnect: this device's secure storage failed. Try again.",
+  "@disconnectFailed": {
+    "description": "Disconnecting failed."
+  },
+  "languageHeading": "Language",
+  "@languageHeading": {
+    "description": "Settings section to choose the language."
+  },
+  "languageDevice": "Device language",
+  "@languageDevice": {
+    "description": "Follow the phone's (or browser's) language."
+  },
+  "languageSaveFailed": "The language couldn't be saved on this device: it will go back at the next launch.",
+  "@languageSaveFailed": {
+    "description": "Saving the chosen language failed."
+  },
+  "aboutHeading": "About",
+  "@aboutHeading": {
+    "description": "Settings section with the version."
+  },
+  "versionLoading": "Version…",
+  "@versionLoading": {
+    "description": "While the version is read."
+  },
+  "version": "Version {version}",
+  "@version": {
+    "description": "The installed version.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "versionUnknown": "unknown",
+  "@versionUnknown": {
+    "description": "When the version cannot be read."
+  },
+  "checkForUpdates": "Check for updates",
+  "@checkForUpdates": {
+    "description": "Checks GitHub for a newer release."
+  },
+  "upToDate": "You're up to date.",
+  "@upToDate": {
+    "description": "No newer release."
+  },
+  "updateCheckFailed": "Couldn't check for updates.",
+  "@updateCheckFailed": {
+    "description": "The update check failed for an unknown reason."
+  },
+  "updateUnreachable": "Couldn't check for updates: GitHub could not be reached. Check your connection.",
+  "@updateUnreachable": {
+    "description": "GitHub could not be reached."
+  },
+  "updateHttpError": "Couldn't check for updates: GitHub answered with an error (HTTP {status}).",
+  "@updateHttpError": {
+    "description": "GitHub answered with an error status.",
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "updateUnreadable": "Couldn't check for updates: GitHub's answer could not be read.",
+  "@updateUnreadable": {
+    "description": "GitHub's answer was not what was expected."
+  },
+  "updateNotReady": "Version {version} is out but not ready to download yet. Try again in a few minutes.",
+  "@updateNotReady": {
+    "description": "A newer release has no APK yet.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateAvailable": "Update available",
+  "@updateAvailable": {
+    "description": "Update dialog title."
+  },
+  "updateAvailableMessage": "Version {version} is available. Update now?",
+  "@updateAvailableMessage": {
+    "description": "Offers a newer version.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "later": "Later",
+  "@later": {
+    "description": "Dismisses the update for now."
+  },
+  "updateNow": "Update now",
+  "@updateNow": {
+    "description": "Starts the update."
+  },
+  "installPermissionMessage": "Installing this update requires permission to install unknown apps. Grant it in Settings, then try \"Check for updates\" again.",
+  "@installPermissionMessage": {
+    "description": "The Android install permission is missing."
+  },
+  "openSettings": "Open settings",
+  "@openSettings": {
+    "description": "Opens Android settings for the install permission."
+  },
+  "downloadingUpdate": "Downloading update",
+  "@downloadingUpdate": {
+    "description": "While the update downloads."
+  },
+  "downloadFailed": "Could not download the update.",
+  "@downloadFailed": {
+    "description": "The update download failed."
+  },
+  "errorWithStatus": "{message} (HTTP {status})",
+  "@errorWithStatus": {
+    "description": "An error with the backend's HTTP status.",
+    "placeholders": {
+      "message": {
+        "type": "String"
+      },
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "errorNetwork": "Couldn't reach the backend. Check your connection.",
+  "@errorNetwork": {
+    "description": "A request did not reach the backend."
+  },
+  "errorUnknown": "Something went wrong.",
+  "@errorUnknown": {
+    "description": "An unexpected error."
+  },
+  "errorLoadFrames": "Could not load frames.",
+  "@errorLoadFrames": {
+    "description": "Loading frames failed."
+  },
+  "errorAddFrame": "Could not add the frame.",
+  "@errorAddFrame": {
+    "description": "Adding a frame failed."
+  },
+  "errorSaveFrame": "Could not save the frame.",
+  "@errorSaveFrame": {
+    "description": "Saving a frame failed."
+  },
+  "errorDeleteFrame": "Could not delete the frame.",
+  "@errorDeleteFrame": {
+    "description": "Deleting a frame failed."
+  },
+  "errorSavePhoto": "Could not save the photo.",
+  "@errorSavePhoto": {
+    "description": "Uploading a photo failed."
+  },
+  "errorRemovePhoto": "Could not remove the photo.",
+  "@errorRemovePhoto": {
+    "description": "Removing a photo failed."
+  },
+  "errorLoadPhoto": "Could not load the photo.",
+  "@errorLoadPhoto": {
+    "description": "Downloading a photo failed."
+  },
+  "errorLoadSets": "Could not load sets.",
+  "@errorLoadSets": {
+    "description": "Loading sets failed."
+  },
+  "errorAddSet": "Could not add the set.",
+  "@errorAddSet": {
+    "description": "Adding a set failed."
+  },
+  "errorRenameSet": "Could not rename the set.",
+  "@errorRenameSet": {
+    "description": "Renaming a set failed."
+  },
+  "errorDeleteSet": "Could not delete the set.",
+  "@errorDeleteSet": {
+    "description": "Deleting a set failed."
+  },
+  "errorUnauthorized": "The backend refused the passphrase. Disconnect in Settings and connect again.",
+  "@errorUnauthorized": {
+    "description": "Backend code \"unauthorized\"."
+  },
+  "errorFrameNotFound": "This frame no longer exists.",
+  "@errorFrameNotFound": {
+    "description": "Backend code \"frame_not_found\"."
+  },
+  "errorSetNotFound": "This set no longer exists.",
+  "@errorSetNotFound": {
+    "description": "Backend code \"set_not_found\"."
+  },
+  "errorPhotoEmpty": "The photo is empty.",
+  "@errorPhotoEmpty": {
+    "description": "Backend code \"photo_empty\"."
+  },
+  "errorPhotoHeic": "HEIC photos aren't supported yet. Choose a JPEG, or set your camera to save JPEG.",
+  "@errorPhotoHeic": {
+    "description": "Backend code \"photo_heic\"."
+  },
+  "errorPhotoUnsupported": "The photo must be a JPEG, PNG or WebP image.",
+  "@errorPhotoUnsupported": {
+    "description": "Backend code \"photo_unsupported\"."
+  },
+  "errorPhotoTooLarge": "The photo must be at most {megabytes} MB.",
+  "@errorPhotoTooLarge": {
+    "description": "Backend code \"photo_too_large\".",
+    "placeholders": {
+      "megabytes": {
+        "type": "int"
+      }
+    }
+  },
+  "errorPhotoChanged": "The frame's photo changed meanwhile. Try again.",
+  "@errorPhotoChanged": {
+    "description": "Backend code \"photo_changed\"."
+  },
+  "errorPhotoMissing": "This frame's photo is missing.",
+  "@errorPhotoMissing": {
+    "description": "Backend code \"photo_missing\"."
+  }
+}

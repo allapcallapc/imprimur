@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'l10n/app_localizations.dart';
 import 'screens/connect_screen.dart';
 import 'screens/home_screen.dart';
 import 'services/backend_connection.dart';
+import 'services/language_setting.dart';
 import 'theme/app_colors.dart';
 
 void main() {
@@ -15,15 +17,27 @@ class ImprimurApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (_) => BackendConnection()..loadStored(),
-      child: MaterialApp(
-        title: 'Imprimur',
-        debugShowCheckedModeBanner: false,
-        // Light only: the logo's palette on an off-white page.
-        theme: AppColors.theme,
-        themeMode: ThemeMode.light,
-        home: const _Root(),
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => BackendConnection()..loadStored()),
+        ChangeNotifierProvider(create: (_) => LanguageSetting()..load()),
+      ],
+      child: Consumer<LanguageSetting>(
+        builder: (context, language, _) => MaterialApp(
+          title: 'Imprimur',
+          debugShowCheckedModeBanner: false,
+          // Light only: the logo's palette on an off-white page.
+          theme: AppColors.theme,
+          themeMode: ThemeMode.light,
+          // English or French. With no language chosen in settings (null),
+          // the device's: a French phone (fr-FR, fr-CA...) gets French, any
+          // other language English (the first supported locale).
+          locale: language.locale,
+          supportedLocales: AppLocalizations.supportedLocales,
+          // The app's strings plus Flutter's own (date pickers, "Back"...).
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: const _Root(),
+        ),
       ),
     );
   }

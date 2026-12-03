@@ -42,7 +42,19 @@ app.get("/health", (c) => c.json({ ok: true, app: "imprimur" }));
 
 // --- Validation helpers -----------------------------------------------------
 
-class BadRequest extends Error {}
+/**
+ * A 400 answer. Errors are `{ error, code? }`: `error` is English text for
+ * people and the MCP server; `code`, on the errors a user can hit, is a
+ * stable name the app shows in the user's language.
+ */
+class BadRequest extends Error {
+  constructor(
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+}
 
 async function readBody(c: {
   req: { json: () => Promise<unknown> };
@@ -104,13 +116,16 @@ async function parseSetId(db: D1Database, value: unknown): Promise<number | null
     .prepare("select 1 as found from sets where id = ?")
     .bind(value)
     .first();
-  if (!exists) throw new BadRequest(`Set ${value} does not exist.`);
+  if (!exists) throw new BadRequest(`Set ${value} does not exist.`, "set_not_found");
   return value;
 }
 
 app.onError((error, c) => {
   if (error instanceof BadRequest) {
-    return c.json({ error: error.message }, 400);
+    return c.json(
+      error.code ? { error: error.message, code: error.code } : { error: error.message },
+      400,
+    );
   }
   console.error(error);
   return c.json({ error: "Internal error." }, 500);
@@ -221,7 +236,7 @@ app.post("/sets", async (c) => {
 
 app.patch("/sets/:id", async (c) => {
   const id = parseId(c.req.param("id"));
-  if (id === null) return c.json({ error: "Set not found." }, 404);
+  if (id === null) return c.json({ error: "Set not found.", code: "set_not_found" }, 404);
   const body = await readBody(c);
   const name = parseName(body.name);
   const row = await c.env.DB.prepare(
@@ -229,7 +244,7 @@ app.patch("/sets/:id", async (c) => {
   )
     .bind(name, id)
     .first<FrameSet>();
-  if (!row) return c.json({ error: "Set not found." }, 404);
+  if (!row) return c.json({ error: "Set not found.", code: "set_not_found" }, 404);
   return c.json(row);
 });
 
@@ -238,14 +253,14 @@ app.patch("/sets/:id", async (c) => {
 // while its frames still point at it.
 app.delete("/sets/:id", async (c) => {
   const id = parseId(c.req.param("id"));
-  if (id === null) return c.json({ error: "Set not found." }, 404);
+  if (id === null) return c.json({ error: "Set not found.", code: "set_not_found" }, 404);
   const [, deleted] = await c.env.DB.batch([
     c.env.DB.prepare(
       "update frames set set_id = null, x_mm = null, y_mm = null where set_id = ?",
     ).bind(id),
     c.env.DB.prepare("delete from sets where id = ?").bind(id),
   ]);
-  if (!deleted.meta.changes) return c.json({ error: "Set not found." }, 404);
+  if (!deleted.meta.changes) return c.json({ error: "Set not found.", code: "set_not_found" }, 404);
   return c.body(null, 204);
 });
 
@@ -299,9 +314,9 @@ app.post("/frames", async (c) => {
 app.patch("/frames/:id", async (c) => {
   const db = c.env.DB;
   const id = parseId(c.req.param("id"));
-  if (id === null) return c.json({ error: "Frame not found." }, 404);
+  if (id === null) return c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
   const current = await findFrame(db, id);
-  if (!current) return c.json({ error: "Frame not found." }, 404);
+  if (!current) return c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
   const body = await readBody(c);
 
   const name = body.name === undefined ? current.name : parseName(body.name);
@@ -336,20 +351,20 @@ app.patch("/frames/:id", async (c) => {
     )
     .bind(name, widthMm, heightMm, unit, setId, xMm, yMm, id)
     .first<FrameRow>();
-  if (!row) return c.json({ error: "Frame not found." }, 404);
+  if (!row) return c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
   return c.json(toFrame(row));
 });
 
 // Deleting a frame deletes its photo too.
 app.delete("/frames/:id", async (c) => {
   const id = parseId(c.req.param("id"));
-  if (id === null) return c.json({ error: "Frame not found." }, 404);
+  if (id === null) return c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
   const deleted = await c.env.DB.prepare(
     "delete from frames where id = ? returning photo_key",
   )
     .bind(id)
     .first<{ photo_key: string | null }>();
-  if (!deleted) return c.json({ error: "Frame not found." }, 404);
+  if (!deleted) return c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
   if (deleted.photo_key) deletePhotoLater(c, deleted.photo_key);
   return c.body(null, 204);
 });
@@ -363,27 +378,28 @@ app.delete("/frames/:id", async (c) => {
 app.put("/frames/:id/photo", async (c) => {
   const db = c.env.DB;
   const id = parseId(c.req.param("id"));
-  if (id === null) return c.json({ error: "Frame not found." }, 404);
+  if (id === null) return c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
   const lengthHeader = c.req.header("Content-Length");
   if (lengthHeader === undefined || !/^\d+$/.test(lengthHeader)) {
     return c.json({ error: "The upload must state its size (Content-Length)." }, 411);
   }
   if (Number(lengthHeader) > MAX_PHOTO_BYTES) return photoTooLarge(c);
   const current = await findFrame(db, id);
-  if (!current) return c.json({ error: "Frame not found." }, 404);
+  if (!current) return c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
 
   const bytes = new Uint8Array(await c.req.arrayBuffer());
   if (bytes.length > MAX_PHOTO_BYTES) return photoTooLarge(c);
-  if (bytes.length === 0) throw new BadRequest("The photo is empty.");
+  if (bytes.length === 0) throw new BadRequest("The photo is empty.", "photo_empty");
   const contentType = sniffImageType(bytes);
   if (contentType === "heif") {
     // Browsers other than Safari, and older Android, can't show HEIC.
     throw new BadRequest(
       "HEIC photos aren't supported yet. Choose a JPEG, or set your camera to save JPEG.",
+      "photo_heic",
     );
   }
   if (!contentType) {
-    throw new BadRequest("The photo must be a JPEG, PNG or WebP image.");
+    throw new BadRequest("The photo must be a JPEG, PNG or WebP image.", "photo_unsupported");
   }
 
   const key = `frames/${id}/${crypto.randomUUID()}`;
@@ -411,8 +427,8 @@ app.put("/frames/:id/photo", async (c) => {
     // uploaded.
     deletePhotoLater(c, key);
     return (await findFrame(db, id))
-      ? c.json({ error: "The frame's photo changed meanwhile. Try again." }, 409)
-      : c.json({ error: "Frame not found." }, 404);
+      ? c.json({ error: "The frame's photo changed meanwhile. Try again.", code: "photo_changed" }, 409)
+      : c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
   }
   if (current.photo_key) deletePhotoLater(c, current.photo_key);
   return c.json(toFrame(row));
@@ -420,7 +436,10 @@ app.put("/frames/:id/photo", async (c) => {
 
 function photoTooLarge(c: { json: (body: unknown, status: 413) => Response }) {
   return c.json(
-    { error: `The photo must be at most ${MAX_PHOTO_BYTES / 1024 / 1024} MB.` },
+    {
+      error: `The photo must be at most ${MAX_PHOTO_BYTES / 1024 / 1024} MB.`,
+      code: "photo_too_large",
+    },
     413,
   );
 }
@@ -428,7 +447,7 @@ function photoTooLarge(c: { json: (body: unknown, status: 413) => Response }) {
 // The frame's current photo, as the image file it was uploaded as.
 app.get("/frames/:id/photo", async (c) => {
   const id = parseId(c.req.param("id"));
-  if (id === null) return c.json({ error: "Frame not found." }, 404);
+  if (id === null) return c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
   // If the photo is replaced between reading its key and fetching it, the
   // old object may already be deleted: look the frame up again and fetch
   // its new photo rather than answer that it has none.
@@ -436,11 +455,11 @@ app.get("/frames/:id/photo", async (c) => {
   let object: R2ObjectBody | null = null;
   for (let attempt = 0; attempt < 2 && !object; attempt++) {
     frame = await findFrame(c.env.DB, id);
-    if (!frame) return c.json({ error: "Frame not found." }, 404);
-    if (!frame.photo_key) return c.json({ error: "This frame has no photo." }, 404);
+    if (!frame) return c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
+    if (!frame.photo_key) return c.json({ error: "This frame has no photo.", code: "photo_missing" }, 404);
     object = await c.env.PHOTOS.get(frame.photo_key);
   }
-  if (!frame || !object) return c.json({ error: "This frame's photo is missing." }, 404);
+  if (!frame || !object) return c.json({ error: "This frame's photo is missing.", code: "photo_missing" }, 404);
   return c.body(object.body, 200, {
     "Content-Type": frame.photo_content_type ?? "application/octet-stream",
     "Content-Length": String(object.size),
@@ -456,10 +475,10 @@ app.get("/frames/:id/photo", async (c) => {
 // Takes the photo out of a frame. Returns the updated frame.
 app.delete("/frames/:id/photo", async (c) => {
   const id = parseId(c.req.param("id"));
-  if (id === null) return c.json({ error: "Frame not found." }, 404);
+  if (id === null) return c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
   const db = c.env.DB;
   const current = await findFrame(db, id);
-  if (!current) return c.json({ error: "Frame not found." }, 404);
+  if (!current) return c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
   if (!current.photo_key) return c.json(toFrame(current));
   const row = await db
     .prepare(
@@ -472,8 +491,8 @@ app.delete("/frames/:id/photo", async (c) => {
     .first<FrameRow>();
   if (!row) {
     return (await findFrame(db, id))
-      ? c.json({ error: "The frame's photo changed meanwhile. Try again." }, 409)
-      : c.json({ error: "Frame not found." }, 404);
+      ? c.json({ error: "The frame's photo changed meanwhile. Try again.", code: "photo_changed" }, 409)
+      : c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
   }
   deletePhotoLater(c, current.photo_key);
   return c.json(toFrame(row));

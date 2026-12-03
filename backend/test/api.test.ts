@@ -176,6 +176,7 @@ describe("auth", () => {
       headers: { Authorization: "Bearer wrong" },
     });
     expect(res.status).toBe(401);
+    expect(await json<{ code: string }>(res)).toMatchObject({ code: "unauthorized" });
   });
 
   test("accepts the right passphrase", async () => {
@@ -213,6 +214,22 @@ describe("sets", () => {
     expect((await api("PATCH", "/sets/999999", { name: "x" })).status).toBe(404);
     expect((await api("DELETE", "/sets/999999")).status).toBe(404);
     expect((await api("DELETE", "/sets/abc")).status).toBe(404);
+    // A code the app can show in the user's language, next to the text.
+    expect(await json(await api("DELETE", "/sets/999999"))).toEqual({
+      error: "Set not found.",
+      code: "set_not_found",
+    });
+  });
+
+  test("names a missing set with a code when a frame is put in it", async () => {
+    const res = await api("POST", "/frames", { name: "x", widthMm: 100, heightMm: 100, setId: 999999 });
+    expect(res.status).toBe(400);
+    expect(await json(res)).toMatchObject({ code: "set_not_found" });
+  });
+
+  test("a plain validation error has no code", async () => {
+    const res = await api("POST", "/sets", { name: "  " });
+    expect(await json(res)).toEqual({ error: "Name must not be empty." });
   });
 
   test("deleting a set keeps its frames, unassigned", async () => {
@@ -423,7 +440,9 @@ describe("photos", () => {
     const frame = await createFrame({ name: "Heic" });
     const res = await putPhoto(frame.id, HEIC);
     expect(res.status).toBe(400);
-    expect((await json<{ error: string }>(res)).error).toMatch(/HEIC/);
+    const body = await json<{ error: string; code: string }>(res);
+    expect(body.error).toMatch(/HEIC/);
+    expect(body.code).toBe("photo_heic");
     expect((await getPhoto(frame.id)).status).toBe(404);
   });
 
@@ -433,6 +452,8 @@ describe("photos", () => {
     expect(await error(HEIC_MIF1)).toMatch(/HEIC/);
     expect(await error(AVIF)).toMatch(/JPEG, PNG or WebP/);
     expect(await error(AVIF_MIF1)).toMatch(/JPEG, PNG or WebP/);
+    const avif = await json<{ code: string }>(await putPhoto(frame.id, AVIF));
+    expect(avif.code).toBe("photo_unsupported");
   });
 
   test("refuses an upload that doesn't state its size", async () => {
@@ -464,13 +485,16 @@ describe("photos", () => {
     const frame = await createFrame({ name: "Too big" });
     const big = new Uint8Array(25 * 1024 * 1024 + 1);
     big.set(JPEG);
-    expect((await putPhoto(frame.id, big)).status).toBe(413);
+    const res = await putPhoto(frame.id, big);
+    expect(res.status).toBe(413);
+    expect(await json(res)).toMatchObject({ code: "photo_too_large" });
   });
 
   test("404s photos of a missing frame", async () => {
     expect((await putPhoto(999999, JPEG)).status).toBe(404);
     expect((await getPhoto(999999)).status).toBe(404);
     expect((await api("DELETE", "/frames/999999/photo")).status).toBe(404);
+    expect(await json(await getPhoto(999999))).toMatchObject({ code: "frame_not_found" });
   });
 
   test("deleting a frame deletes its photo", async () => {

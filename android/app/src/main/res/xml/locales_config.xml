@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's languages (lib/l10n/app_*.arb), so Android 13+ lists
+     Imprimur under Settings > System > Languages > App languages. Without
+     a choice there (or in the app's own settings), the app follows the
+     phone's language. -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en"/>
+    <locale android:name="fr"/>
+</locale-config>

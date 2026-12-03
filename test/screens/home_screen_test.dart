@@ -10,6 +10,7 @@ import 'package:imprimur/screens/home_screen.dart';
 import 'package:imprimur/screens/set_screen.dart';
 import 'package:imprimur/screens/settings_screen.dart';
 import 'package:imprimur/services/backend_connection.dart';
+import 'package:imprimur/services/language_setting.dart';
 import 'package:imprimur/widgets/wall_canvas.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
@@ -17,10 +18,14 @@ import 'package:provider/provider.dart';
 import '../support/fake_backend.dart';
 import '../support/fake_photo_picker.dart';
 import '../support/fake_secure_storage_platform.dart';
+import '../support/localized_app.dart';
 
 void main() {
+  late FakeSecureStoragePlatform storage;
+
   setUp(() {
-    FlutterSecureStoragePlatform.instance = FakeSecureStoragePlatform();
+    storage = FakeSecureStoragePlatform();
+    FlutterSecureStoragePlatform.instance = storage;
     // Settings (opened from home) shows the app version.
     PackageInfo.setMockInitialValues(
       appName: 'Imprimur',
@@ -35,6 +40,7 @@ void main() {
     WidgetTester tester,
     FakeBackend backend, {
     FakePhotoPicker? picker,
+    Locale locale = const Locale('en'),
   }) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.5;
@@ -43,9 +49,13 @@ void main() {
     await connection.loadStored();
     await connection.connect(url: 'https://example.com', passphrase: 'letmein');
     await tester.pumpWidget(
-      ChangeNotifierProvider.value(
-        value: connection,
-        child: MaterialApp(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: connection),
+          ChangeNotifierProvider(create: (_) => LanguageSetting()),
+        ],
+        child: localizedApp(
+          locale: locale,
           home: HomeScreen(
             httpClientOverride: backend.client,
             checkForUpdates: false,
@@ -90,7 +100,9 @@ void main() {
     final backend = FakeBackend()..failWith = 500;
     await pumpHome(tester, backend);
 
-    expect(find.textContaining('Boom'), findsOneWidget);
+    // What failed, in the user's language - not the backend's English.
+    expect(find.textContaining(RegExp(r'Could not load (sets|frames)\. \(HTTP 500\)')), findsOneWidget);
+    expect(find.textContaining('Boom'), findsNothing);
 
     backend.failWith = null;
     await tester.tap(find.widgetWithText(FilledButton, 'Retry'));
@@ -202,7 +214,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Boom (HTTP 400)'), findsOneWidget);
+    expect(find.text('Could not save the frame. (HTTP 400)'), findsOneWidget);
   });
 
   testWidgets('assigns a photo to a frame from the gallery', (tester) async {
@@ -280,7 +292,7 @@ void main() {
     await tester.tap(find.text('Choose a photo'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Boom (HTTP 400)'), findsOneWidget);
+    expect(find.text('Could not save the photo. (HTTP 400)'), findsOneWidget);
     expect(find.text('Uploading the photo…'), findsNothing);
   });
 
@@ -353,4 +365,132 @@ void main() {
       // Not Android: the app checks GitHub for updates at launch there, and
       // a test shouldn't make that real request.
       variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  group('in French', () {
+    testWidgets('the home screen, sizes with a decimal comma', (tester) async {
+      await pumpHome(
+        tester,
+        locale: const Locale('fr'),
+        FakeBackend(
+          sets: [
+            {'id': 1, 'name': 'Salon'},
+          ],
+          frames: [
+            {'id': 2, 'name': 'Grand', 'setId': 1, 'xMm': 0.0, 'yMm': 0.0},
+            {'id': 3, 'name': 'Libre', 'widthMm': 127.0, 'heightMm': 180.0, 'unit': 'cm'},
+            {'id': 4, 'name': 'Pouces', 'widthMm': 215.9, 'heightMm': 279.4, 'unit': 'in'},
+          ],
+        ),
+      );
+
+      expect(find.text('Compositions'), findsOneWidget);
+      expect(find.text('1 cadre'), findsOneWidget);
+      expect(find.text('Cadres hors composition'), findsOneWidget);
+      expect(find.text('12,7 × 18 cm'), findsOneWidget);
+      expect(find.text('8,5 × 11 po'), findsOneWidget);
+      expect(find.byTooltip('Paramètres'), findsOneWidget);
+    });
+
+    testWidgets('a backend error with a code', (tester) async {
+      final backend = FakeBackend(frames: [
+        {'id': 1, 'name': 'Libre'},
+      ]);
+      await pumpHome(tester, backend, picker: FakePhotoPicker(onePixelPng), locale: const Locale('fr'));
+
+      await tester.tap(find.text('Libre'));
+      await tester.pumpAndSettle();
+      backend
+        ..failWith = 400
+        ..failCode = 'photo_heic';
+      await tester.tap(find.text('Choisir une photo'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Les photos HEIC ne sont pas encore prises en charge'), findsOneWidget);
+    });
+
+    testWidgets('the frame dialog shows and reads sizes with a comma', (tester) async {
+      final backend = FakeBackend(frames: [
+        {'id': 1, 'name': 'Libre', 'widthMm': 127.0, 'heightMm': 180.0, 'unit': 'cm'},
+      ]);
+      await pumpHome(tester, backend, locale: const Locale('fr'));
+
+      await tester.tap(find.text('Libre'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Modifier le cadre'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextFormField, '12,7'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const ValueKey('frame-height')), '20,5');
+      await tester.tap(find.widgetWithText(FilledButton, 'Enregistrer'));
+      await tester.pumpAndSettle();
+
+      final saved = jsonDecode(backend.requestsTo('PATCH', '/frames/1').single.body) as Map<String, dynamic>;
+      // The untouched width keeps its exact size.
+      expect(saved['widthMm'], 127.0);
+      expect(saved['heightMm'], closeTo(205, 1e-9));
+    });
+  });
+
+  group('language', () {
+    void pretendDeviceLanguage(WidgetTester tester, List<Locale> locales) {
+      tester.platformDispatcher.localesTestValue = locales;
+      addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    }
+
+    testWidgets('follows a French phone', (tester) async {
+      pretendDeviceLanguage(tester, const [Locale('fr', 'CA')]);
+      await tester.pumpWidget(const ImprimurApp());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Connectez-vous à votre serveur Imprimur'), findsOneWidget);
+    });
+
+    testWidgets('is English on a phone in a language it has no translation for', (tester) async {
+      pretendDeviceLanguage(tester, const [Locale('de', 'DE')]);
+      await tester.pumpWidget(const ImprimurApp());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Connect to your Imprimur backend'), findsOneWidget);
+    });
+
+    testWidgets('can be chosen in settings, and is remembered', (tester) async {
+      pretendDeviceLanguage(tester, const [Locale('en', 'US')]);
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.5;
+      addTearDown(tester.view.reset);
+      final earlier = BackendConnection();
+      await earlier.loadStored();
+      await earlier.connect(url: 'https://example.com', passphrase: 'letmein');
+
+      await tester.pumpWidget(const ImprimurApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('Device language'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('language')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Français').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Paramètres'), findsOneWidget);
+      expect(find.text('Français'), findsOneWidget);
+
+      // Next launch: still French, whatever the phone's language.
+      final later = LanguageSetting();
+      await later.load();
+      expect(later.locale, const Locale('fr'));
+
+      // Back to the device's language.
+      await tester.tap(find.byKey(const ValueKey('language')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("Langue de l'appareil").last);
+      await tester.pumpAndSettle();
+      expect(find.text('Settings'), findsOneWidget);
+      await later.load();
+      expect(later.locale, isNull);
+    },
+        // Not Android: the app checks GitHub for updates at launch there.
+        variant: TargetPlatformVariant.only(TargetPlatform.linux));
+  });
 }

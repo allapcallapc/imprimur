@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../services/update_service.dart';
 
 /// Shows the "update available" prompt and, if the user accepts, walks them
@@ -12,19 +13,20 @@ Future<void> showUpdateAvailableDialog(
   UpdateService updateService,
   UpdateInfo update,
 ) async {
+  final l10n = context.l10n;
   final shouldUpdate = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Update available'),
-      content: Text('Version ${update.version} is available. Update now?'),
+      title: Text(l10n.updateAvailable),
+      content: Text(l10n.updateAvailableMessage(update.version)),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text('Later'),
+          child: Text(l10n.later),
         ),
         ElevatedButton(
           onPressed: () => Navigator.pop(context, true),
-          child: const Text('Update now'),
+          child: Text(l10n.updateNow),
         ),
       ],
     ),
@@ -37,22 +39,19 @@ Future<void> showUpdateAvailableDialog(
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Update available'),
-        content: const Text(
-          'Installing this update requires permission to install unknown '
-          'apps. Grant it in Settings, then try "Check for updates" again.',
-        ),
+        title: Text(l10n.updateAvailable),
+        content: Text(l10n.installPermissionMessage),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Later'),
+            child: Text(l10n.later),
           ),
           ElevatedButton(
             onPressed: () async {
               await updateService.openInstallPermissionSettings();
               if (context.mounted) Navigator.pop(context);
             },
-            child: const Text('Open settings'),
+            child: Text(l10n.openSettings),
           ),
         ],
       ),
@@ -84,7 +83,7 @@ Future<void> _downloadWithProgress(
     builder: (context) => PopScope(
       canPop: false,
       child: AlertDialog(
-        title: const Text('Downloading update'),
+        title: Text(context.l10n.downloadingUpdate),
         content: ValueListenableBuilder<double>(
           valueListenable: progress,
           builder: (context, value, child) => LinearProgressIndicator(
@@ -104,7 +103,7 @@ Future<void> _downloadWithProgress(
   } catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not download the update.')),
+        SnackBar(content: Text(context.l10n.downloadFailed)),
       );
     }
   } finally {

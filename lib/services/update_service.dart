@@ -7,12 +7,40 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
-/// Why [UpdateService.checkForUpdateOrThrow] couldn't tell whether there's
-/// an update - a message to show as is.
-class UpdateCheckException implements Exception {
-  const UpdateCheckException(this.message);
+/// Why an update check couldn't tell whether there's an update.
+enum UpdateCheckFailure {
+  /// GitHub could not be reached.
+  unreachable,
 
-  final String message;
+  /// GitHub answered with an error status ([UpdateCheckException.statusCode]).
+  httpError,
+
+  /// GitHub's answer wasn't what was expected.
+  unreadable,
+
+  /// A newer version ([UpdateCheckException.version]) is out without its APK yet.
+  notReady,
+}
+
+/// Why [UpdateService.checkForUpdateOrThrow] couldn't tell whether there's
+/// an update. The app says it in the user's language (lib/l10n/l10n.dart);
+/// [message] is the English for logs.
+class UpdateCheckException implements Exception {
+  const UpdateCheckException(this.failure, {this.statusCode, this.version});
+
+  final UpdateCheckFailure failure;
+  final int? statusCode;
+  final String? version;
+
+  String get message => switch (failure) {
+        UpdateCheckFailure.unreachable =>
+          "Couldn't check for updates: GitHub could not be reached. Check your connection.",
+        UpdateCheckFailure.httpError =>
+          "Couldn't check for updates: GitHub answered with an error (HTTP $statusCode).",
+        UpdateCheckFailure.unreadable => "Couldn't check for updates: GitHub's answer could not be read.",
+        UpdateCheckFailure.notReady =>
+          'Version $version is out but not ready to download yet. Try again in a few minutes.',
+      };
 
   @override
   String toString() => message;
@@ -67,10 +95,10 @@ class UpdateService {
           )
           .timeout(const Duration(seconds: 10));
     } catch (_) {
-      throw const UpdateCheckException("Couldn't check for updates: GitHub could not be reached. Check your connection.");
+      throw const UpdateCheckException(UpdateCheckFailure.unreachable);
     }
     if (response.statusCode != 200) {
-      throw UpdateCheckException("Couldn't check for updates: GitHub answered with an error (HTTP ${response.statusCode}).");
+      throw UpdateCheckException(UpdateCheckFailure.httpError, statusCode: response.statusCode);
     }
 
     final String latestVersion;
@@ -88,7 +116,7 @@ class UpdateService {
           ? null
           : apkAssets.first['browser_download_url'] as String?;
     } catch (_) {
-      throw const UpdateCheckException("Couldn't check for updates: GitHub's answer could not be read.");
+      throw const UpdateCheckException(UpdateCheckFailure.unreadable);
     }
 
     final currentVersion = (await PackageInfo.fromPlatform()).version;
@@ -96,9 +124,7 @@ class UpdateService {
     if (downloadUrl == null) {
       // A release is published as a draft first and its APK attached
       // before it goes public, so this is rare - but it's not "up to date".
-      throw UpdateCheckException(
-        'Version $latestVersion is out but not ready to download yet. Try again in a few minutes.',
-      );
+      throw UpdateCheckException(UpdateCheckFailure.notReady, version: latestVersion);
     }
     return UpdateInfo(version: latestVersion, downloadUrl: downloadUrl);
   }

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../models/frame.dart';
 import '../models/wall_layout.dart';
 import '../theme/app_colors.dart';
@@ -210,7 +211,7 @@ class _FrameTile extends StatelessWidget {
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     Text(
-                      frame.sizeLabel,
+                      context.l10n.sizeOf(frame),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
