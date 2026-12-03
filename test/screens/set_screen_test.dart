@@ -112,7 +112,7 @@ void main() {
     await tester.drag(find.text('Dog'), const Offset(0, 150));
     await tester.pumpAndSettle();
 
-    expect(find.text('Could not save the frame. (HTTP 500)'), findsOneWidget);
+    expect(find.text('Boom (HTTP 500)'), findsOneWidget);
     expect(tester.getTopLeft(find.byKey(const ValueKey('frame-3'))), before);
   });
 
@@ -222,7 +222,7 @@ void main() {
   testWidgets('shows the error and retries', (tester) async {
     final backend = backendWithFrames()..failWith = 500;
     await pumpSet(tester, backend);
-    expect(find.text('Could not load frames. (HTTP 500)'), findsOneWidget);
+    expect(find.text('Boom (HTTP 500)'), findsOneWidget);
 
     backend.failWith = null;
     await tester.tap(find.widgetWithText(FilledButton, 'Retry'));

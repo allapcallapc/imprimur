@@ -227,6 +227,11 @@ describe("sets", () => {
     expect(await json(res)).toMatchObject({ code: "set_not_found" });
   });
 
+  test("names a too-long name with a code", async () => {
+    const res = await api("POST", "/sets", { name: "x".repeat(101) });
+    expect(await json(res)).toEqual({ error: "Name must be at most 100 characters.", code: "name_too_long" });
+  });
+
   test("a plain validation error has no code", async () => {
     const res = await api("POST", "/sets", { name: "  " });
     expect(await json(res)).toEqual({ error: "Name must not be empty." });

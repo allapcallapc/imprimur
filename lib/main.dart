@@ -44,15 +44,17 @@ class ImprimurApp extends StatelessWidget {
 }
 
 /// Gates between [ConnectScreen] and [HomeScreen] on [BackendConnection]'s
-/// state - a spinner only for the brief secure-storage read on first
-/// launch. Disconnecting rebuilds this back to [ConnectScreen].
+/// state - a spinner only for the brief secure-storage reads (the
+/// connection and the language) on launch. Disconnecting rebuilds this
+/// back to [ConnectScreen].
 class _Root extends StatelessWidget {
   const _Root();
 
   @override
   Widget build(BuildContext context) {
     final connection = context.watch<BackendConnection>();
-    if (connection.isLoading) {
+    // Both are quick reads from this device's secure storage.
+    if (connection.isLoading || context.watch<LanguageSetting>().isLoading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     return connection.isConnected ? const HomeScreen() : const ConnectScreen();

@@ -173,8 +173,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get enterSize => 'Entrez une taille';
 
   @override
-  String atMostSize(String size) {
-    return '$size au maximum';
+  String atMostSize(String number, String unit) {
+    return '$number $unit au maximum';
   }
 
   @override
@@ -223,6 +223,12 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get languageDevice => 'Langue de l\'appareil';
+
+  @override
+  String get languageNameEn => 'English';
+
+  @override
+  String get languageNameFr => 'Français';
 
   @override
   String get languageSaveFailed =>
@@ -349,6 +355,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get errorSetNotFound => 'Cette composition n\'existe plus.';
+
+  @override
+  String get errorNameTooLong => 'Le nom est trop long.';
 
   @override
   String get errorPhotoEmpty => 'La photo est vide.';

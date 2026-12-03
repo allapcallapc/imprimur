@@ -183,7 +183,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 items: [
                   DropdownMenuItem(value: null, child: Text(l10n.languageDevice)),
                   for (final locale in LanguageSetting.choices)
-                    DropdownMenuItem(value: locale, child: Text(_languageNames[locale.languageCode] ?? locale.languageCode)),
+                    DropdownMenuItem(value: locale, child: Text(_languageName(l10n, locale))),
                 ],
                 onChanged: _chooseLanguage,
               ),
@@ -238,4 +238,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
 /// Each language by its own name, as language pickers do - so it can be
 /// found whatever language the app is in.
-const _languageNames = {'en': 'English', 'fr': 'Français'};
+String _languageName(AppLocalizations l10n, Locale locale) => switch (locale.languageCode) {
+      'fr' => l10n.languageNameFr,
+      _ => l10n.languageNameEn,
+    };

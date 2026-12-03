@@ -100,9 +100,8 @@ void main() {
     final backend = FakeBackend()..failWith = 500;
     await pumpHome(tester, backend);
 
-    // What failed, in the user's language - not the backend's English.
-    expect(find.textContaining(RegExp(r'Could not load (sets|frames)\. \(HTTP 500\)')), findsOneWidget);
-    expect(find.textContaining('Boom'), findsNothing);
+    // In English, the backend's own reason.
+    expect(find.text('Boom (HTTP 500)'), findsOneWidget);
 
     backend.failWith = null;
     await tester.tap(find.widgetWithText(FilledButton, 'Retry'));
@@ -214,7 +213,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Could not save the frame. (HTTP 400)'), findsOneWidget);
+    expect(find.text('Boom (HTTP 400)'), findsOneWidget);
   });
 
   testWidgets('assigns a photo to a frame from the gallery', (tester) async {
@@ -292,7 +291,7 @@ void main() {
     await tester.tap(find.text('Choose a photo'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Could not save the photo. (HTTP 400)'), findsOneWidget);
+    expect(find.text('Boom (HTTP 400)'), findsOneWidget);
     expect(find.text('Uploading the photo…'), findsNothing);
   });
 
@@ -406,6 +405,22 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Les photos HEIC ne sont pas encore prises en charge'), findsOneWidget);
+    });
+
+    testWidgets('a backend error without a code says what failed, not the English reason', (tester) async {
+      final backend = FakeBackend(frames: [
+        {'id': 1, 'name': 'Libre'},
+      ]);
+      await pumpHome(tester, backend, picker: FakePhotoPicker(onePixelPng), locale: const Locale('fr'));
+
+      await tester.tap(find.text('Libre'));
+      await tester.pumpAndSettle();
+      backend.failWith = 400;
+      await tester.tap(find.text('Choisir une photo'));
+      await tester.pumpAndSettle();
+
+      expect(find.text("Impossible d'enregistrer la photo. (HTTP 400)"), findsOneWidget);
+      expect(find.textContaining('Boom'), findsNothing);
     });
 
     testWidgets('the frame dialog shows and reads sizes with a comma', (tester) async {

@@ -389,8 +389,8 @@ abstract class AppLocalizations {
   /// Size over the largest accepted, e.g. "At most 118.11 in".
   ///
   /// In en, this message translates to:
-  /// **'At most {size}'**
-  String atMostSize(String size);
+  /// **'At most {number} {unit}'**
+  String atMostSize(String number, String unit);
 
   /// Short inch unit, after a number.
   ///
@@ -475,6 +475,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Device language'**
   String get languageDevice;
+
+  /// English, in English: shown as is in every language, so it can be found whatever language the app is in.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get languageNameEn;
+
+  /// French, in French: shown as is in every language.
+  ///
+  /// In en, this message translates to:
+  /// **'Français'**
+  String get languageNameFr;
 
   /// Saving the chosen language failed.
   ///
@@ -697,6 +709,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This set no longer exists.'**
   String get errorSetNotFound;
+
+  /// Backend code "name_too_long" (over 100 characters).
+  ///
+  /// In en, this message translates to:
+  /// **'The name is too long.'**
+  String get errorNameTooLong;
 
   /// Backend code "photo_empty".
   ///

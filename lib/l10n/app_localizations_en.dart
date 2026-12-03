@@ -171,8 +171,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get enterSize => 'Enter a size';
 
   @override
-  String atMostSize(String size) {
-    return 'At most $size';
+  String atMostSize(String number, String unit) {
+    return 'At most $number $unit';
   }
 
   @override
@@ -220,6 +220,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get languageDevice => 'Device language';
+
+  @override
+  String get languageNameEn => 'English';
+
+  @override
+  String get languageNameFr => 'Français';
 
   @override
   String get languageSaveFailed =>
@@ -347,6 +353,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorSetNotFound => 'This set no longer exists.';
+
+  @override
+  String get errorNameTooLong => 'The name is too long.';
 
   @override
   String get errorPhotoEmpty => 'The photo is empty.';

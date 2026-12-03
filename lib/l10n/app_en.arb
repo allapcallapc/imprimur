@@ -207,11 +207,14 @@
   "@enterSize": {
     "description": "Size field empty or not a positive number."
   },
-  "atMostSize": "At most {size}",
+  "atMostSize": "At most {number} {unit}",
   "@atMostSize": {
     "description": "Size over the largest accepted, e.g. \"At most 118.11 in\".",
     "placeholders": {
-      "size": {
+      "number": {
+        "type": "String"
+      },
+      "unit": {
         "type": "String"
       }
     }
@@ -282,6 +285,14 @@
   "languageDevice": "Device language",
   "@languageDevice": {
     "description": "Follow the phone's (or browser's) language."
+  },
+  "languageNameEn": "English",
+  "@languageNameEn": {
+    "description": "English, in English: shown as is in every language, so it can be found whatever language the app is in."
+  },
+  "languageNameFr": "Français",
+  "@languageNameFr": {
+    "description": "French, in French: shown as is in every language."
   },
   "languageSaveFailed": "The language couldn't be saved on this device: it will go back at the next launch.",
   "@languageSaveFailed": {
@@ -458,6 +469,10 @@
   "errorSetNotFound": "This set no longer exists.",
   "@errorSetNotFound": {
     "description": "Backend code \"set_not_found\"."
+  },
+  "errorNameTooLong": "The name is too long.",
+  "@errorNameTooLong": {
+    "description": "Backend code \"name_too_long\" (over 100 characters)."
   },
   "errorPhotoEmpty": "The photo is empty.",
   "@errorPhotoEmpty": {

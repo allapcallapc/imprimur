@@ -70,7 +70,7 @@ function parseName(value: unknown): string {
   const name = typeof value === "string" ? value.trim() : "";
   if (!name) throw new BadRequest("Name must not be empty.");
   if (name.length > MAX_NAME_LENGTH) {
-    throw new BadRequest(`Name must be at most ${MAX_NAME_LENGTH} characters.`);
+    throw new BadRequest(`Name must be at most ${MAX_NAME_LENGTH} characters.`, "name_too_long");
   }
   return name;
 }

@@ -16,25 +16,35 @@ class LanguageSetting with ChangeNotifier {
   final FlutterSecureStorage _storage;
 
   Locale? _locale;
+  bool _isLoading = true;
+
+  /// Whether a choice was made since [load] started: then what it reads is
+  /// out of date.
+  bool _chosenWhileLoading = false;
 
   /// The chosen language, or null for the device's - MaterialApp.locale.
   Locale? get locale => _locale;
 
+  /// Until [load] is done - the app waits, so it doesn't start in the
+  /// device's language and then switch.
+  bool get isLoading => _isLoading;
+
   /// Languages that can be chosen (the app's translations).
   static List<Locale> get choices => AppLocalizations.supportedLocales;
 
-  /// Reads the saved choice. Until then (and if it can't be read), the
-  /// device's language is used.
+  /// Reads the saved choice. If it can't be read, the device's language
+  /// is used.
   Future<void> load() async {
+    _isLoading = true;
+    _chosenWhileLoading = false;
     String? code;
     try {
       code = await _storage.read(key: _key);
     } catch (_) {
-      return;
+      code = null;
     }
-    final saved = _supported(code);
-    if (saved == _locale) return;
-    _locale = saved;
+    if (!_chosenWhileLoading) _locale = _supported(code);
+    _isLoading = false;
     notifyListeners();
   }
 
@@ -42,6 +52,7 @@ class LanguageSetting with ChangeNotifier {
   /// saves it. Throws if saving fails - the app is still in [locale] until
   /// it's closed.
   Future<void> choose(Locale? locale) async {
+    _chosenWhileLoading = true;
     if (locale == _locale) return;
     _locale = locale;
     notifyListeners();

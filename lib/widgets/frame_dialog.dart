@@ -63,6 +63,15 @@ class _FrameDialogState extends State<_FrameDialog> {
   late final _height = _LengthField(widget.frame?.heightMm, _unit, context.l10n.decimalSeparator);
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The language can change while the dialog is open.
+    final separator = context.l10n.decimalSeparator;
+    _width.useDecimalSeparator(separator, _unit);
+    _height.useDecimalSeparator(separator, _unit);
+  }
+
+  @override
   void dispose() {
     _name.dispose();
     _width.dispose();
@@ -75,7 +84,7 @@ class _FrameDialogState extends State<_FrameDialog> {
     final value = _LengthField.parse(text ?? '');
     if (value == null || value <= 0) return l10n.enterSize;
     if (_unit.toMm(value) > _maxSizeMm) {
-      return l10n.atMostSize('${l10n.lengthNumber(_unit, _maxSizeMm)} ${l10n.unitLabel(_unit)}');
+      return l10n.atMostSize(l10n.lengthNumber(_unit, _maxSizeMm), l10n.unitLabel(_unit));
     }
     return null;
   }
@@ -236,7 +245,15 @@ class _LengthField {
   double? _exactMm;
 
   /// How sizes are shown: "12.7" in English, "12,7" in French.
-  final String _decimalSeparator;
+  String _decimalSeparator;
+
+  /// Shows sizes with [separator] from now on - an untouched size too.
+  void useDecimalSeparator(String separator, LengthUnit unit) {
+    if (separator == _decimalSeparator) return;
+    final untouched = _untouched(unit);
+    _decimalSeparator = separator;
+    if (untouched) controller.text = _format(unit, _exactMm!);
+  }
 
   String _format(LengthUnit unit, double mm) => unit.formatNumber(mm, decimalSeparator: _decimalSeparator);
 

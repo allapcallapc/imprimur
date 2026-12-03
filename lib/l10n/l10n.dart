@@ -51,6 +51,7 @@ extension AppLocalizationsHelpers on AppLocalizations {
       'unauthorized' => errorUnauthorized,
       'frame_not_found' => errorFrameNotFound,
       'set_not_found' => errorSetNotFound,
+      'name_too_long' => errorNameTooLong,
       'photo_empty' => errorPhotoEmpty,
       'photo_heic' => errorPhotoHeic,
       'photo_unsupported' => errorPhotoUnsupported,
@@ -60,6 +61,11 @@ extension AppLocalizationsHelpers on AppLocalizations {
       _ => null,
     };
     if (known != null) return known;
+    // No code: the backend's own reason is English, so English users get
+    // it (it says what to fix); other languages get what failed.
+    if (localeName == 'en' && e.message != e.request.failureMessage) {
+      return errorWithStatus(e.message, e.statusCode);
+    }
     final failed = switch (e.request) {
       FrameRequest.loadFrames => errorLoadFrames,
       FrameRequest.addFrame => errorAddFrame,
