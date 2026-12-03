@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../models/frame.dart';
 import '../models/frame_set.dart';
 import '../services/frame_service.dart';
@@ -38,7 +39,8 @@ class _SetScreenState extends State<SetScreen> {
   late List<FrameSet> _sets = widget.sets;
   List<Frame> _frames = const [];
   bool _loading = true;
-  String? _error;
+  /// Why loading failed, said in the current language when shown.
+  Object? _error;
 
   FrameService get _service => widget.service;
 
@@ -73,7 +75,7 @@ class _SetScreenState extends State<SetScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = e;
         _loading = false;
       });
     }
@@ -107,6 +109,7 @@ class _SetScreenState extends State<SetScreen> {
 
   Future<void> _add() async {
     final unassigned = _unassigned;
+    final l10n = context.l10n;
     Frame? existing;
     if (unassigned.isNotEmpty) {
       final choice = await showModalBottomSheet<Object>(
@@ -117,19 +120,19 @@ class _SetScreenState extends State<SetScreen> {
             children: [
               ListTile(
                 leading: const Icon(Icons.add),
-                title: const Text('New frame'),
+                title: Text(l10n.newFrame),
                 onTap: () => Navigator.pop(context, 'new'),
               ),
               const Divider(),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: Text('Or add a frame without a set:'),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: Text(l10n.addExistingFrame),
               ),
               for (final frame in unassigned)
                 ListTile(
                   leading: const Icon(Icons.photo_outlined),
                   title: Text(frame.name),
-                  subtitle: Text(frame.sizeLabel),
+                  subtitle: Text(l10n.sizeOf(frame)),
                   onTap: () => Navigator.pop(context, frame),
                 ),
             ],
@@ -152,8 +155,8 @@ class _SetScreenState extends State<SetScreen> {
   Future<void> _rename() async {
     final name = await showNameDialog(
       context,
-      title: 'Rename set',
-      confirmLabel: 'Save',
+      title: context.l10n.renameSet,
+      confirmLabel: context.l10n.save,
       initialName: _set.name,
     );
     if (name == null || !mounted) return;
@@ -166,16 +169,17 @@ class _SetScreenState extends State<SetScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.describeError(e))));
     }
   }
 
   Future<void> _delete() async {
+    final l10n = context.l10n;
     final confirmed = await confirm(
       context,
-      title: 'Delete "${_set.name}"?',
-      message: 'Its frames are kept, without a set.',
-      action: 'Delete',
+      title: l10n.deleteNamedTitle(_set.name),
+      message: l10n.deleteSetMessage,
+      action: l10n.delete,
     );
     if (!confirmed || !mounted) return;
     final deleted = await runWithSnackbar(context, () => _service.deleteSet(_set.id));
@@ -184,6 +188,7 @@ class _SetScreenState extends State<SetScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
         title: Text(_set.name),
@@ -193,16 +198,16 @@ class _SetScreenState extends State<SetScreen> {
               if (value == 'rename') _rename();
               if (value == 'delete') _delete();
             },
-            itemBuilder: (context) => const [
-              PopupMenuItem(value: 'rename', child: Text('Rename set')),
-              PopupMenuItem(value: 'delete', child: Text('Delete set')),
+            itemBuilder: (context) => [
+              PopupMenuItem(value: 'rename', child: Text(l10n.renameSet)),
+              PopupMenuItem(value: 'delete', child: Text(l10n.deleteSet)),
             ],
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: _loading || _error != null ? null : _add,
-        tooltip: 'Add frame',
+        tooltip: l10n.addFrameTooltip,
         child: const Icon(Icons.add),
       ),
       body: _buildBody(),
@@ -210,6 +215,7 @@ class _SetScreenState extends State<SetScreen> {
   }
 
   Widget _buildBody() {
+    final l10n = context.l10n;
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -220,9 +226,9 @@ class _SetScreenState extends State<SetScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(_error!, textAlign: TextAlign.center),
+              Text(l10n.describeError(_error!), textAlign: TextAlign.center),
               const SizedBox(height: 12),
-              FilledButton(onPressed: _load, child: const Text('Retry')),
+              FilledButton(onPressed: _load, child: Text(l10n.retry)),
             ],
           ),
         ),
@@ -230,11 +236,11 @@ class _SetScreenState extends State<SetScreen> {
     }
     final frames = _inSet;
     if (frames.isEmpty) {
-      return const Center(
+      return Center(
         child: Padding(
-          padding: EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24),
           child: Text(
-            'No frames in this set yet. Tap + to add one.',
+            l10n.setEmpty,
             textAlign: TextAlign.center,
           ),
         ),
@@ -242,10 +248,10 @@ class _SetScreenState extends State<SetScreen> {
     }
     return Column(
       children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
           child: Text(
-            'Drag a frame to place it like on your wall. Tap it to give it a photo or edit it.',
+            l10n.setHint,
             textAlign: TextAlign.center,
           ),
         ),

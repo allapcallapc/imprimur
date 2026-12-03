@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../models/frame.dart';
 import '../models/frame_set.dart';
 
@@ -58,8 +59,17 @@ class _FrameDialogState extends State<_FrameDialog> {
   /// (the frame's own size, or a unit conversion of it). Lets a unit switch
   /// convert them instead of reinterpreting "8" in as 8 cm, and lets saving
   /// an untouched field keep the exact size rather than its rounded text.
-  late final _width = _LengthField(widget.frame?.widthMm, _unit);
-  late final _height = _LengthField(widget.frame?.heightMm, _unit);
+  late final _width = _LengthField(widget.frame?.widthMm, _unit, context.l10n.decimalSeparator);
+  late final _height = _LengthField(widget.frame?.heightMm, _unit, context.l10n.decimalSeparator);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The language can change while the dialog is open.
+    final separator = context.l10n.decimalSeparator;
+    _width.useDecimalSeparator(separator, _unit);
+    _height.useDecimalSeparator(separator, _unit);
+  }
 
   @override
   void dispose() {
@@ -70,10 +80,11 @@ class _FrameDialogState extends State<_FrameDialog> {
   }
 
   String? _validateLength(String? text) {
+    final l10n = context.l10n;
     final value = _LengthField.parse(text ?? '');
-    if (value == null || value <= 0) return 'Enter a size';
+    if (value == null || value <= 0) return l10n.enterSize;
     if (_unit.toMm(value) > _maxSizeMm) {
-      return 'At most ${_unit.formatNumber(_maxSizeMm)} ${_unit.label}';
+      return l10n.atMostSize(l10n.lengthNumber(_unit, _maxSizeMm), l10n.unitLabel(_unit));
     }
     return null;
   }
@@ -105,8 +116,9 @@ class _FrameDialogState extends State<_FrameDialog> {
   @override
   Widget build(BuildContext context) {
     final editing = widget.frame != null;
+    final l10n = context.l10n;
     return AlertDialog(
-      title: Text(editing ? 'Edit frame' : 'New frame'),
+      title: Text(editing ? l10n.editFrame : l10n.newFrame),
       content: SingleChildScrollView(
         child: Form(
           key: _formKey,
@@ -119,17 +131,17 @@ class _FrameDialogState extends State<_FrameDialog> {
                 controller: _name,
                 autofocus: !editing,
                 maxLength: 100,
-                decoration: const InputDecoration(labelText: 'Name'),
+                decoration: InputDecoration(labelText: l10n.nameLabel),
                 validator: (text) =>
-                    (text ?? '').trim().isEmpty ? 'Enter a name' : null,
+                    (text ?? '').trim().isEmpty ? l10n.enterName : null,
               ),
               const SizedBox(height: 8),
-              const Text('Outer size of the frame'),
+              Text(l10n.outerSize),
               const SizedBox(height: 8),
               SegmentedButton<LengthUnit>(
-                segments: const [
-                  ButtonSegment(value: LengthUnit.inch, label: Text('Inches')),
-                  ButtonSegment(value: LengthUnit.cm, label: Text('Centimeters')),
+                segments: [
+                  ButtonSegment(value: LengthUnit.inch, label: Text(l10n.inches)),
+                  ButtonSegment(value: LengthUnit.cm, label: Text(l10n.centimeters)),
                 ],
                 selected: {_unit},
                 onSelectionChanged: (selection) => _changeUnit(selection.first),
@@ -145,8 +157,8 @@ class _FrameDialogState extends State<_FrameDialog> {
                       keyboardType:
                           const TextInputType.numberWithOptions(decimal: true),
                       decoration: InputDecoration(
-                        labelText: 'Width',
-                        suffixText: _unit.label,
+                        labelText: l10n.widthLabel,
+                        suffixText: l10n.unitLabel(_unit),
                       ),
                       validator: _validateLength,
                     ),
@@ -162,8 +174,8 @@ class _FrameDialogState extends State<_FrameDialog> {
                       keyboardType:
                           const TextInputType.numberWithOptions(decimal: true),
                       decoration: InputDecoration(
-                        labelText: 'Height',
-                        suffixText: _unit.label,
+                        labelText: l10n.heightLabel,
+                        suffixText: l10n.unitLabel(_unit),
                       ),
                       validator: _validateLength,
                     ),
@@ -172,7 +184,7 @@ class _FrameDialogState extends State<_FrameDialog> {
               ),
               const SizedBox(height: 16),
               InputDecorator(
-                decoration: const InputDecoration(labelText: 'Set'),
+                decoration: InputDecoration(labelText: l10n.setLabel),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<int?>(
                     key: const ValueKey('frame-set'),
@@ -180,9 +192,9 @@ class _FrameDialogState extends State<_FrameDialog> {
                     isExpanded: true,
                     isDense: true,
                     items: [
-                      const DropdownMenuItem<int?>(
+                      DropdownMenuItem<int?>(
                         value: null,
-                        child: Text('No set'),
+                        child: Text(l10n.noSet),
                       ),
                       for (final set in widget.sets)
                         DropdownMenuItem<int?>(
@@ -206,15 +218,15 @@ class _FrameDialogState extends State<_FrameDialog> {
             style: TextButton.styleFrom(
               foregroundColor: Theme.of(context).colorScheme.error,
             ),
-            child: const Text('Delete'),
+            child: Text(l10n.delete),
           ),
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(l10n.cancel),
         ),
         FilledButton(
           onPressed: _save,
-          child: Text(editing ? 'Save' : 'Add'),
+          child: Text(editing ? l10n.save : l10n.add),
         ),
       ],
     );
@@ -224,13 +236,26 @@ class _FrameDialogState extends State<_FrameDialog> {
 /// A width or height text field that remembers the exact millimetres it was
 /// filled with, until the user types over it.
 class _LengthField {
-  _LengthField(this._exactMm, LengthUnit unit)
+  _LengthField(this._exactMm, LengthUnit unit, this._decimalSeparator)
       : controller = TextEditingController(
-          text: _exactMm == null ? '' : unit.formatNumber(_exactMm),
+          text: _exactMm == null ? '' : unit.formatNumber(_exactMm, decimalSeparator: _decimalSeparator),
         );
 
   final TextEditingController controller;
   double? _exactMm;
+
+  /// How sizes are shown: "12.7" in English, "12,7" in French.
+  String _decimalSeparator;
+
+  /// Shows sizes with [separator] from now on - an untouched size too.
+  void useDecimalSeparator(String separator, LengthUnit unit) {
+    if (separator == _decimalSeparator) return;
+    final untouched = _untouched(unit);
+    _decimalSeparator = separator;
+    if (untouched) controller.text = _format(unit, _exactMm!);
+  }
+
+  String _format(LengthUnit unit, double mm) => unit.formatNumber(mm, decimalSeparator: _decimalSeparator);
 
   /// Accepts "8", "12.5" and "12,5".
   static double? parse(String text) =>
@@ -238,13 +263,13 @@ class _LengthField {
 
   /// Whether the field still shows [_exactMm] (the user hasn't edited it).
   bool _untouched(LengthUnit unit) =>
-      _exactMm != null && controller.text == unit.formatNumber(_exactMm!);
+      _exactMm != null && controller.text == _format(unit, _exactMm!);
 
   /// On a unit switch: re-show an untouched size in the new unit. A number
   /// the user typed is left as is - it's read in the new unit.
   void convert({required LengthUnit from, required LengthUnit to}) {
     if (_untouched(from)) {
-      controller.text = to.formatNumber(_exactMm!);
+      controller.text = _format(to, _exactMm!);
       return;
     }
     _exactMm = null;

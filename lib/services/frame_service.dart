@@ -7,12 +7,44 @@ import '../models/frame.dart';
 import '../models/frame_set.dart';
 import 'backend_connection.dart';
 
+/// Which request a [FrameServiceException] came from - so the app can say
+/// what failed in the user's language (see lib/l10n/l10n.dart).
+enum FrameRequest {
+  loadFrames('Could not load frames.'),
+  addFrame('Could not add the frame.'),
+  saveFrame('Could not save the frame.'),
+  deleteFrame('Could not delete the frame.'),
+  savePhoto('Could not save the photo.'),
+  removePhoto('Could not remove the photo.'),
+  loadPhoto('Could not load the photo.'),
+  loadSets('Could not load sets.'),
+  addSet('Could not add the set.'),
+  renameSet('Could not rename the set.'),
+  deleteSet('Could not delete the set.');
+
+  const FrameRequest(this.failureMessage);
+
+  /// What failed, in English (for logs and [FrameServiceException.message]).
+  final String failureMessage;
+}
+
 /// Thrown when the backend answers with a non-success status.
 class FrameServiceException implements Exception {
-  const FrameServiceException(this.message, this.statusCode);
+  const FrameServiceException(
+    this.message,
+    this.statusCode, {
+    required this.request,
+    this.code,
+  });
 
+  /// The backend's English error text, or [request]'s when it gave none.
   final String message;
   final int statusCode;
+  final FrameRequest request;
+
+  /// The backend's stable name for the error (e.g. "photo_heic"), on the
+  /// errors a user can hit - see backend/src/index.ts.
+  final String? code;
 
   @override
   String toString() => '$message (HTTP $statusCode)';
@@ -55,7 +87,7 @@ class FrameService {
       _uri('/frames'),
       headers: _connection.authHeaders,
     );
-    _check(response, 200, 'Could not load frames.');
+    _check(response, 200, FrameRequest.loadFrames);
     final list = jsonDecode(response.body) as List<dynamic>;
     return list.map((e) => Frame.fromJson(e as Map<String, dynamic>)).toList();
   }
@@ -68,7 +100,7 @@ class FrameService {
       headers: _connection.authHeaders,
       body: jsonEncode(draft.toJson()),
     );
-    _check(response, 201, 'Could not add the frame.');
+    _check(response, 201, FrameRequest.addFrame);
     return Frame.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
@@ -91,7 +123,7 @@ class FrameService {
       headers: _connection.authHeaders,
       body: jsonEncode(changes),
     );
-    _check(response, 200, 'Could not save the frame.');
+    _check(response, 200, FrameRequest.saveFrame);
     return Frame.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
@@ -100,7 +132,7 @@ class FrameService {
       _uri('/frames/$id'),
       headers: _connection.authHeaders,
     );
-    _check(response, 204, 'Could not delete the frame.');
+    _check(response, 204, FrameRequest.deleteFrame);
     _photos.remove(id);
   }
 
@@ -113,6 +145,8 @@ class FrameService {
       throw FrameServiceException(
         'The photo must be at most ${maxPhotoBytes ~/ (1024 * 1024)} MB.',
         413,
+        request: FrameRequest.savePhoto,
+        code: 'photo_too_large',
       );
     }
     final response = await _httpClient.put(
@@ -124,7 +158,7 @@ class FrameService {
       },
       body: bytes,
     );
-    _check(response, 200, 'Could not save the photo.');
+    _check(response, 200, FrameRequest.savePhoto);
     final frame = Frame.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
     // No need to download what was just uploaded.
     _photos.remove(id);
@@ -143,7 +177,7 @@ class FrameService {
       _uri('/frames/$id/photo'),
       headers: _connection.authHeaders,
     );
-    _check(response, 200, 'Could not remove the photo.');
+    _check(response, 200, FrameRequest.removePhoto);
     _photos.remove(id);
     return Frame.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
@@ -213,7 +247,7 @@ class FrameService {
       _uri('/frames/$id/photo'),
       headers: _connection.authHeaders,
     );
-    _check(response, 200, 'Could not load the photo.');
+    _check(response, 200, FrameRequest.loadPhoto);
     final assignedAt = response.headers['x-photo-assigned-at'];
     return (
       bytes: response.bodyBytes,
@@ -228,7 +262,7 @@ class FrameService {
       _uri('/sets'),
       headers: _connection.authHeaders,
     );
-    _check(response, 200, 'Could not load sets.');
+    _check(response, 200, FrameRequest.loadSets);
     final list = jsonDecode(response.body) as List<dynamic>;
     return list.map((e) => FrameSet.fromJson(e as Map<String, dynamic>)).toList();
   }
@@ -239,7 +273,7 @@ class FrameService {
       headers: _connection.authHeaders,
       body: jsonEncode({'name': name}),
     );
-    _check(response, 201, 'Could not add the set.');
+    _check(response, 201, FrameRequest.addSet);
     return FrameSet.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
@@ -249,7 +283,7 @@ class FrameService {
       headers: _connection.authHeaders,
       body: jsonEncode({'name': name}),
     );
-    _check(response, 200, 'Could not rename the set.');
+    _check(response, 200, FrameRequest.renameSet);
     return FrameSet.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
@@ -259,30 +293,32 @@ class FrameService {
       _uri('/sets/$id'),
       headers: _connection.authHeaders,
     );
-    _check(response, 204, 'Could not delete the set.');
+    _check(response, 204, FrameRequest.deleteSet);
   }
 
   // --- Helpers --------------------------------------------------------------
 
-  static void _check(http.Response response, int expected, String fallback) {
-    if (response.statusCode != expected) {
-      throw FrameServiceException(
-        _errorMessage(response, fallback),
-        response.statusCode,
-      );
-    }
-  }
-
-  static String _errorMessage(http.Response response, String fallback) {
+  /// Throws unless [response] has the [expected] status. The backend's
+  /// errors are `{ error, code? }` (see backend/src/index.ts).
+  static void _check(http.Response response, int expected, FrameRequest request) {
+    if (response.statusCode == expected) return;
+    String? message;
+    String? code;
     try {
       final body = jsonDecode(response.body);
-      if (body is Map<String, dynamic> && body['error'] is String) {
-        return body['error'] as String;
+      if (body is Map<String, dynamic>) {
+        if (body['error'] is String) message = body['error'] as String;
+        if (body['code'] is String) code = body['code'] as String;
       }
     } catch (_) {
-      // Not JSON - use the fallback.
+      // Not JSON - say what failed instead.
     }
-    return fallback;
+    throw FrameServiceException(
+      message ?? request.failureMessage,
+      response.statusCode,
+      request: request,
+      code: code,
+    );
   }
 }
 

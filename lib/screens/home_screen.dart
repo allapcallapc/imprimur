@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../models/frame.dart';
 import '../models/frame_set.dart';
 import '../services/backend_connection.dart';
@@ -49,7 +50,8 @@ class _HomeScreenState extends State<HomeScreen> {
   List<FrameSet> _sets = const [];
   List<Frame> _frames = const [];
   bool _loading = true;
-  String? _error;
+  /// Why loading failed, said in the current language when shown.
+  Object? _error;
 
   @override
   void initState() {
@@ -91,13 +93,14 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = e;
         _loading = false;
       });
     }
   }
 
   Future<void> _add() async {
+    final l10n = context.l10n;
     final choice = await showModalBottomSheet<String>(
       context: context,
       builder: (context) => SafeArea(
@@ -106,13 +109,13 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             ListTile(
               leading: const Icon(Icons.dashboard_outlined),
-              title: const Text('New set'),
-              subtitle: const Text('A group of frames on one wall'),
+              title: Text(l10n.newSet),
+              subtitle: Text(l10n.newSetSubtitle),
               onTap: () => Navigator.pop(context, 'set'),
             ),
             ListTile(
               leading: const Icon(Icons.photo_outlined),
-              title: const Text('New frame'),
+              title: Text(l10n.newFrame),
               onTap: () => Navigator.pop(context, 'frame'),
             ),
           ],
@@ -128,7 +131,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _addSet() async {
-    final name = await showNameDialog(context, title: 'New set', confirmLabel: 'Add');
+    final l10n = context.l10n;
+    final name = await showNameDialog(context, title: l10n.newSet, confirmLabel: l10n.add);
     if (name == null || !mounted) return;
     try {
       final set = await _service.addSet(name);
@@ -137,7 +141,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) await _openSet(set);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.describeError(e))));
     }
   }
 
@@ -170,20 +174,21 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Imprimur'),
         actions: [
           IconButton(
             onPressed: _openSettings,
-            tooltip: 'Settings',
+            tooltip: l10n.settingsTooltip,
             icon: const Icon(Icons.settings_outlined),
           ),
         ],
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: _loading || _error != null ? null : _add,
-        tooltip: 'Add',
+        tooltip: l10n.add,
         child: const Icon(Icons.add),
       ),
       body: _buildBody(),
@@ -191,6 +196,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildBody() {
+    final l10n = context.l10n;
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -201,20 +207,20 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(_error!, textAlign: TextAlign.center),
+              Text(l10n.describeError(_error!), textAlign: TextAlign.center),
               const SizedBox(height: 12),
-              FilledButton(onPressed: _load, child: const Text('Retry')),
+              FilledButton(onPressed: _load, child: Text(l10n.retry)),
             ],
           ),
         ),
       );
     }
     if (_sets.isEmpty && _frames.isEmpty) {
-      return const Center(
+      return Center(
         child: Padding(
-          padding: EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24),
           child: Text(
-            'No sets yet. Tap + to create a set for one of your walls.',
+            l10n.homeEmpty,
             textAlign: TextAlign.center,
           ),
         ),
@@ -232,18 +238,18 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
-            child: Text('Sets', style: textTheme.titleMedium),
+            child: Text(l10n.setsHeading, style: textTheme.titleMedium),
           ),
           if (_sets.isEmpty)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
-              child: Text('No sets yet. Tap + to create one.'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+              child: Text(l10n.noSetsYet),
             ),
           for (final set in _sets) _buildSetCard(set),
           if (unassigned.isNotEmpty) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
-              child: Text('Frames without a set', style: textTheme.titleMedium),
+              child: Text(l10n.framesWithoutSet, style: textTheme.titleMedium),
             ),
             Card(
               child: Column(
@@ -261,7 +267,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             )
                           : const Icon(Icons.photo_outlined),
                       title: Text(frame.name),
-                      subtitle: Text(frame.sizeLabel),
+                      subtitle: Text(l10n.sizeOf(frame)),
                       onTap: () => _openFrame(frame),
                     ),
                 ],
@@ -290,7 +296,7 @@ class _HomeScreenState extends State<HomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(set.name, style: Theme.of(context).textTheme.titleSmall),
-              Text(count == 1 ? '1 frame' : '$count frames'),
+              Text(context.l10n.frameCount(count)),
               if (frames.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 SizedBox(

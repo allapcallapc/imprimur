@@ -10,15 +10,14 @@ typedef PhotoData = ({Uint8List bytes, String assignedAt});
 /// stored in millimetres (see the backend's 0002 migration); the unit only
 /// decides how they're shown back and typed in.
 enum LengthUnit {
-  inch('in', 25.4, 'in', 2),
-  cm('cm', 10, 'cm', 1);
+  inch('in', 25.4, 2),
+  cm('cm', 10, 1);
 
-  const LengthUnit(this.code, this.mmPerUnit, this.label, this.decimals);
+  const LengthUnit(this.code, this.mmPerUnit, this.decimals);
 
   /// The value the backend stores ("in" / "cm").
   final String code;
   final double mmPerUnit;
-  final String label;
 
   /// Decimals kept when showing a length in this unit.
   final int decimals;
@@ -31,16 +30,13 @@ enum LengthUnit {
   double fromMm(double mm) => mm / mmPerUnit;
 
   /// A length in this unit as a short number, e.g. 203.2 mm -> "8" (in),
-  /// 127 mm -> "12.7" (cm). Trailing zeros are dropped.
-  String formatNumber(double mm) {
-    final text = fromMm(mm).toStringAsFixed(decimals);
-    if (!text.contains('.')) return text;
-    return text.replaceFirst(RegExp(r'\.?0+$'), '');
+  /// 127 mm -> "12.7" (cm), or "12,7" with a [decimalSeparator] of ","
+  /// (French). Trailing zeros are dropped.
+  String formatNumber(double mm, {String decimalSeparator = '.'}) {
+    var text = fromMm(mm).toStringAsFixed(decimals);
+    if (text.contains('.')) text = text.replaceFirst(RegExp(r'\.?0+$'), '');
+    return text.replaceFirst('.', decimalSeparator);
   }
-
-  /// "8 × 10 in"
-  String formatSize(double widthMm, double heightMm) =>
-      '${formatNumber(widthMm)} × ${formatNumber(heightMm)} $label';
 }
 
 /// One picture frame on the user's wall: its outer size, and - when it's
@@ -75,8 +71,6 @@ class Frame {
   final String? photoAssignedAt;
 
   bool get hasPhoto => photoAssignedAt != null;
-
-  String get sizeLabel => unit.formatSize(widthMm, heightMm);
 
   factory Frame.fromJson(Map<String, dynamic> json) => Frame(
         id: (json['id'] as num).toInt(),

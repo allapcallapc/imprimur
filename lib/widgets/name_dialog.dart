@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
+
 /// Asks for a single name (a new set, a renamed set). Returns the trimmed
 /// name, or null if cancelled or left empty.
 Future<String?> showNameDialog(
@@ -55,13 +57,13 @@ class _NameDialogState extends State<_NameDialog> {
         controller: _controller,
         autofocus: true,
         maxLength: 100,
-        decoration: const InputDecoration(labelText: 'Name'),
+        decoration: InputDecoration(labelText: context.l10n.nameLabel),
         onSubmitted: (value) => Navigator.pop(context, value),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(context.l10n.cancel),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, _controller.text),

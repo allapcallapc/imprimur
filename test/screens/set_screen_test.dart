@@ -222,7 +222,7 @@ void main() {
   testWidgets('shows the error and retries', (tester) async {
     final backend = backendWithFrames()..failWith = 500;
     await pumpSet(tester, backend);
-    expect(find.textContaining('Boom'), findsOneWidget);
+    expect(find.text('Boom (HTTP 500)'), findsOneWidget);
 
     backend.failWith = null;
     await tester.tap(find.widgetWithText(FilledButton, 'Retry'));

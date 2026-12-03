@@ -1,0 +1,91 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/widgets.dart';
+import 'package:http/http.dart' as http;
+
+import '../models/frame.dart';
+import '../services/frame_service.dart';
+import '../services/update_service.dart';
+import 'app_localizations.dart';
+
+export 'app_localizations.dart';
+
+/// The app's UI strings in the user's language: `context.l10n.save`.
+/// English and French, from lib/l10n/app_*.arb (see l10n.yaml).
+extension L10nContext on BuildContext {
+  /// English where no AppLocalizations is set up above [this] - a widget
+  /// pumped on its own in a test - rather than a crash.
+  AppLocalizations get l10n =>
+      Localizations.of<AppLocalizations>(this, AppLocalizations) ?? lookupAppLocalizations(const Locale('en'));
+}
+
+/// Sizes and errors, said in this language.
+extension AppLocalizationsHelpers on AppLocalizations {
+  String unitLabel(LengthUnit unit) => switch (unit) {
+        LengthUnit.inch => unitInchShort,
+        LengthUnit.cm => unitCmShort,
+      };
+
+  /// [mm] in [unit], e.g. "12.7" in English, "12,7" in French.
+  String lengthNumber(LengthUnit unit, double mm) => unit.formatNumber(mm, decimalSeparator: decimalSeparator);
+
+  /// [frame]'s outer size in its unit, e.g. "8 × 10 in" / "8 × 10 po".
+  String sizeOf(Frame frame) => frameSize(
+        lengthNumber(frame.unit, frame.widthMm),
+        lengthNumber(frame.unit, frame.heightMm),
+        unitLabel(frame.unit),
+      );
+
+  /// What to tell the user about [error], thrown by a service.
+  String describeError(Object error) => switch (error) {
+        FrameServiceException e => _backendError(e),
+        UpdateCheckException e => _updateCheckError(e),
+        http.ClientException() || SocketException() || TimeoutException() => errorNetwork,
+        _ => errorUnknown,
+      };
+
+  String _backendError(FrameServiceException e) {
+    // A known code is the whole story; otherwise say what failed.
+    final known = switch (e.code) {
+      'unauthorized' => errorUnauthorized,
+      'frame_not_found' => errorFrameNotFound,
+      'set_not_found' => errorSetNotFound,
+      'name_too_long' => errorNameTooLong,
+      'photo_empty' => errorPhotoEmpty,
+      'photo_heic' => errorPhotoHeic,
+      'photo_unsupported' => errorPhotoUnsupported,
+      'photo_too_large' => errorPhotoTooLarge(FrameService.maxPhotoBytes ~/ (1024 * 1024)),
+      'photo_changed' => errorPhotoChanged,
+      'photo_missing' => errorPhotoMissing,
+      _ => null,
+    };
+    if (known != null) return known;
+    // No code: the backend's own reason is English, so English users get
+    // it (it says what to fix); other languages get what failed.
+    if (localeName == 'en' && e.message != e.request.failureMessage) {
+      return errorWithStatus(e.message, e.statusCode);
+    }
+    final failed = switch (e.request) {
+      FrameRequest.loadFrames => errorLoadFrames,
+      FrameRequest.addFrame => errorAddFrame,
+      FrameRequest.saveFrame => errorSaveFrame,
+      FrameRequest.deleteFrame => errorDeleteFrame,
+      FrameRequest.savePhoto => errorSavePhoto,
+      FrameRequest.removePhoto => errorRemovePhoto,
+      FrameRequest.loadPhoto => errorLoadPhoto,
+      FrameRequest.loadSets => errorLoadSets,
+      FrameRequest.addSet => errorAddSet,
+      FrameRequest.renameSet => errorRenameSet,
+      FrameRequest.deleteSet => errorDeleteSet,
+    };
+    return errorWithStatus(failed, e.statusCode);
+  }
+
+  String _updateCheckError(UpdateCheckException e) => switch (e.failure) {
+        UpdateCheckFailure.unreachable => updateUnreachable,
+        UpdateCheckFailure.httpError => updateHttpError(e.statusCode ?? 0),
+        UpdateCheckFailure.unreadable => updateUnreadable,
+        UpdateCheckFailure.notReady => updateNotReady(e.version ?? ''),
+      };
+}

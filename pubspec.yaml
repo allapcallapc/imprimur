@@ -9,6 +9,10 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # English and French UI - see lib/l10n/ and l10n.yaml.
+  flutter_localizations:
+    sdk: flutter
+  intl: any
   provider: ^6.1.1
   http: ^1.2.2
   # Stores the connected backend's URL + passphrase - see
@@ -33,6 +37,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Generates AppLocalizations from lib/l10n/*.arb (see l10n.yaml).
+  generate: true
   assets:
     - assets/logo.png
 

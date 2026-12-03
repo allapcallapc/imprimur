@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../config/backend_config.dart';
+import '../l10n/l10n.dart';
 import '../services/backend_connection.dart';
 
 /// Shown whenever the app has no saved backend connection - first launch,
@@ -33,7 +34,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
     final url = _urlController.text.trim();
     final passphrase = _passphraseController.text;
     if (url.isEmpty || passphrase.isEmpty) {
-      setState(() => _error = 'Enter both the backend URL and passphrase.');
+      setState(() => _error = context.l10n.connectMissingFields);
       return;
     }
 
@@ -49,8 +50,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
     if (!ok) {
       setState(() {
         _connecting = false;
-        _error = 'Could not reach an Imprimur backend at that URL with that '
-            'passphrase.';
+        _error = context.l10n.connectFailed;
       });
       return;
     }
@@ -61,6 +61,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -80,7 +81,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Connect to your Imprimur backend',
+                    l10n.connectTitle,
                     style: Theme.of(context).textTheme.headlineSmall,
                     textAlign: TextAlign.center,
                   ),
@@ -99,8 +100,8 @@ class _ConnectScreenState extends State<ConnectScreen> {
                           controller: _urlController,
                           keyboardType: TextInputType.url,
                           autofillHints: const [AutofillHints.url],
-                          decoration: const InputDecoration(
-                            labelText: 'Backend URL',
+                          decoration: InputDecoration(
+                            labelText: l10n.backendUrlLabel,
                             hintText: 'https://imprimur-api.example.workers.dev',
                             border: OutlineInputBorder(),
                           ),
@@ -110,9 +111,9 @@ class _ConnectScreenState extends State<ConnectScreen> {
                           controller: _passphraseController,
                           obscureText: true,
                           autofillHints: const [AutofillHints.password],
-                          decoration: const InputDecoration(
-                            labelText: 'Passphrase',
-                            border: OutlineInputBorder(),
+                          decoration: InputDecoration(
+                            labelText: l10n.passphraseLabel,
+                            border: const OutlineInputBorder(),
                           ),
                           onSubmitted: (_) => _connect(),
                         ),
@@ -137,7 +138,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
                             width: 18,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text('Connect'),
+                        : Text(l10n.connectButton),
                   ),
                 ],
               ),

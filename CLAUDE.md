@@ -149,6 +149,33 @@ Still to come: the photo opening size, cropping the photo to the frame's
 shape, an exact-size printable PDF, and a history of which photo was in
 which frame.
 
+## Languages: English and French
+
+Every UI string lives in `lib/l10n/app_en.arb` (the template, with a
+description for each) and its French translation `lib/l10n/app_fr.arb`;
+Flutter's gen-l10n (`l10n.yaml`, run by `flutter pub get`/`flutter test`)
+generates `AppLocalizations` next to them. A new string goes in both ARB
+files - never a literal in a widget - and is read with `context.l10n.x`
+(`lib/l10n/l10n.dart`, which also formats frame sizes with the language's
+decimal separator and unit, e.g. "8,5 × 11 po", and turns service errors
+into messages).
+
+By default the app follows the device's language (the phone's on
+Android, including Android 13+'s per-app language,
+`android/app/src/main/res/xml/locales_config.xml`; the browser's on the
+web): French for any `fr-*`, English otherwise. The settings screen's
+**Language** picker overrides it, saved on the device
+(`lib/services/language_setting.dart`).
+
+Services stay language-free: they throw errors that say *what* failed
+(`FrameServiceException.request`/`.code`, `UpdateCheckException.failure`)
+and the UI says it in the user's language. The backend's errors are
+`{ error, code? }`: `error` is English for people and the MCP server, and
+the errors a user can hit carry a stable `code` (`photo_heic`,
+`frame_not_found`... see `backend/src/index.ts`) that the app translates;
+a new user-facing backend error needs a code and a message in both ARB
+files.
+
 ## CI setup still to do on a fresh clone of this repo
 
 Everything degrades gracefully until these exist (see each workflow's

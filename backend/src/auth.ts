@@ -36,7 +36,7 @@ export const requirePassphrase: MiddlewareHandler<{
     ? header.slice("Bearer ".length)
     : "";
   if (!provided || !(await timingSafeEqual(provided, c.env.API_PASSPHRASE))) {
-    return c.json({ error: "Unauthorized" }, 401);
+    return c.json({ error: "Unauthorized", code: "unauthorized" }, 401);
   }
   await next();
 };

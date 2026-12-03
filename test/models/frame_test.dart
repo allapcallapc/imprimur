@@ -19,9 +19,10 @@ void main() {
       expect(LengthUnit.cm.formatNumber(127), '12.7');
     });
 
-    test('formats a size with its unit', () {
-      expect(LengthUnit.inch.formatSize(203.2, 254), '8 × 10 in');
-      expect(LengthUnit.cm.formatSize(300, 400), '30 × 40 cm');
+    test('formats numbers with another decimal separator', () {
+      expect(LengthUnit.cm.formatNumber(127, decimalSeparator: ','), '12,7');
+      expect(LengthUnit.inch.formatNumber(100, decimalSeparator: ','), '3,94');
+      expect(LengthUnit.cm.formatNumber(300, decimalSeparator: ','), '30');
     });
 
     test('reads the backend codes, defaulting to inches', () {
@@ -49,7 +50,8 @@ void main() {
       expect(frame.id, 3);
       expect(frame.name, 'Living room');
       expect(frame.unit, LengthUnit.cm);
-      expect(frame.sizeLabel, '30 × 40 cm');
+      expect(frame.widthMm, 300);
+      expect(frame.heightMm, 400);
       expect(frame.hasPhoto, isTrue);
       expect(frame.toJson(), json);
     });

@@ -13,12 +13,16 @@ class FakeSecureStoragePlatform extends FlutterSecureStoragePlatform {
   Object? failDeletesWith;
   Set<String>? failDeletesOf;
 
+  /// When set, [write] throws this.
+  Object? failWritesWith;
+
   @override
   Future<void> write({
     required String key,
     required String value,
     required Map<String, String> options,
   }) async {
+    if (failWritesWith != null) throw failWritesWith!;
     _values[key] = value;
   }
 

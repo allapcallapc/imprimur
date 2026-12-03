@@ -22,8 +22,10 @@ class FakeBackend {
   final Map<int, Uint8List> photos = {};
   int _photoVersion = 0;
 
-  /// When set, every request answers this status with an error body.
+  /// When set, every request answers this status with an error body -
+  /// with [failCode] as its code, if set (see backend/src/index.ts).
   int? failWith;
+  String? failCode;
 
   late final http.Client client = MockClient(_handle);
 
@@ -55,7 +57,7 @@ class FakeBackend {
   Future<http.Response> _handle(http.Request request) async {
     requests.add(request);
     if (failWith != null) {
-      return _json({'error': 'Boom'}, failWith!);
+      return _json({'error': 'Boom', 'code': ?failCode}, failWith!);
     }
     final segments = request.url.pathSegments;
     if (segments.length == 3 && segments[2] == 'photo') {

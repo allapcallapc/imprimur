@@ -2,15 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../services/backend_connection.dart';
+import '../services/language_setting.dart';
 import '../services/update_service.dart';
 import '../widgets/update_dialog.dart';
 import 'frame_actions.dart';
 
 /// The app's settings, opened from the home screen's ⚙ button (same layout
 /// as Frawly's): which backend the app is connected to, with a way to
-/// disconnect (e.g. to switch from staging to production), and the
-/// installed version, with a way to check for a newer release.
+/// disconnect (e.g. to switch from staging to production), the app's
+/// language (the device's by default), and the installed version, with a
+/// way to check for a newer release.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, this.updateService});
 
@@ -26,9 +29,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   UpdateService? _ownUpdateService;
   UpdateService get _updateService =>
       widget.updateService ?? (_ownUpdateService ??= UpdateService());
+  /// Null while it's read; '' if it can't be.
   String? _version;
   bool _checkingForUpdate = false;
-  String? _updateStatus;
+
+  /// The last update check's result, said in the current language (which
+  /// can change while it's shown).
+  String Function(AppLocalizations l10n)? _updateStatus;
 
   /// While the confirm dialog is up or the disconnect runs, so a double tap
   /// doesn't do it twice.
@@ -52,7 +59,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       version = (await PackageInfo.fromPlatform()).version;
     } catch (_) {
-      version = 'unknown';
+      version = '';
     }
     if (mounted) setState(() => _version = version);
   }
@@ -63,14 +70,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _updateStatus = null;
     });
     UpdateInfo? update;
-    String? status;
+    String Function(AppLocalizations l10n)? status;
     try {
       update = await _updateService.checkForUpdateOrThrow();
-      if (update == null) status = "You're up to date.";
+      if (update == null) status = (l10n) => l10n.upToDate;
     } on UpdateCheckException catch (e) {
-      status = e.message;
+      status = (l10n) => l10n.describeError(e);
     } catch (_) {
-      status = "Couldn't check for updates.";
+      status = (l10n) => l10n.updateCheckFailed;
     } finally {
       if (mounted) {
         setState(() {
@@ -87,11 +94,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _disconnect() async {
     setState(() => _disconnecting = true);
     try {
+      final l10n = context.l10n;
       final confirmed = await confirm(
         context,
-        title: 'Disconnect from the backend?',
-        message: "You'll need to enter the URL and passphrase again to reconnect.",
-        action: 'Disconnect',
+        title: l10n.disconnectTitle,
+        message: l10n.disconnectMessage,
+        action: l10n.disconnect,
       );
       if (!confirmed || !mounted) return;
       final connection = context.read<BackendConnection>();
@@ -102,9 +110,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         // Still connected: stay here and say so.
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text("Couldn't disconnect: this device's secure storage failed. Try again."),
-            ),
+            SnackBar(content: Text(context.l10n.disconnectFailed)),
           );
         }
         return;
@@ -117,27 +123,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _chooseLanguage(Locale? locale) async {
+    try {
+      await context.read<LanguageSetting>().choose(locale);
+    } catch (_) {
+      // Already switched; it just won't be remembered.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.languageSaveFailed)),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final textTheme = Theme.of(context).textTheme;
     final url = context.watch<BackendConnection>().url;
+    final language = context.watch<LanguageSetting>().locale;
     Widget heading(String text) => Padding(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
           child: Text(text, style: textTheme.titleMedium),
         );
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text(l10n.settingsTitle)),
       body: ListView(
         children: [
-          heading('Backend'),
+          heading(l10n.backendHeading),
           ListTile(
             leading: const Icon(Icons.cloud_outlined),
             title: Text(
-              url ?? 'Not connected',
+              url ?? l10n.notConnected,
               key: const ValueKey('backend-url'),
               overflow: TextOverflow.ellipsis,
             ),
-            subtitle: const Text('Frames, sets and photos are stored here.'),
+            subtitle: Text(l10n.backendSubtitle),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -146,16 +167,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: OutlinedButton.icon(
                 onPressed: url == null || _disconnecting ? null : _disconnect,
                 icon: const Icon(Icons.link_off),
-                label: const Text('Disconnect'),
+                label: Text(l10n.disconnect),
               ),
             ),
           ),
           const Divider(height: 40),
-          heading('About'),
+          heading(l10n.languageHeading),
+          ListTile(
+            leading: const Icon(Icons.translate),
+            title: DropdownButtonHideUnderline(
+              child: DropdownButton<Locale?>(
+                key: const ValueKey('language'),
+                value: language,
+                isExpanded: true,
+                items: [
+                  DropdownMenuItem(value: null, child: Text(l10n.languageDevice)),
+                  for (final locale in LanguageSetting.choices)
+                    DropdownMenuItem(value: locale, child: Text(_languageName(l10n, locale))),
+                ],
+                onChanged: _chooseLanguage,
+              ),
+            ),
+          ),
+          const Divider(height: 40),
+          heading(l10n.aboutHeading),
           ListTile(
             leading: const Icon(Icons.info_outline),
             title: Text(
-              _version == null ? 'Version…' : 'Version $_version',
+              switch (_version) {
+                null => l10n.versionLoading,
+                '' => l10n.version(l10n.versionUnknown),
+                final version => l10n.version(version),
+              },
               key: const ValueKey('app-version'),
             ),
           ),
@@ -178,11 +221,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     TextButton.icon(
                       onPressed: _checkForUpdates,
                       icon: const Icon(Icons.system_update_outlined),
-                      label: const Text('Check for updates'),
+                      label: Text(l10n.checkForUpdates),
                     ),
                   if (_updateStatus != null) ...[
                     const SizedBox(width: 8),
-                    Flexible(child: Text(_updateStatus!, style: textTheme.bodySmall)),
+                    Flexible(child: Text(_updateStatus!(l10n), style: textTheme.bodySmall)),
                   ],
                 ],
               ),
@@ -192,3 +235,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 }
+
+/// Each language by its own name, as language pickers do - so it can be
+/// found whatever language the app is in.
+String _languageName(AppLocalizations l10n, Locale locale) => switch (locale.languageCode) {
+      'fr' => l10n.languageNameFr,
+      _ => l10n.languageNameEn,
+    };

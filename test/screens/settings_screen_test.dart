@@ -8,15 +8,18 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:imprimur/screens/settings_screen.dart';
 import 'package:imprimur/services/backend_connection.dart';
+import 'package:imprimur/services/language_setting.dart';
 import 'package:imprimur/services/update_service.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../support/fake_secure_storage_platform.dart';
+import '../support/localized_app.dart';
 
 void main() {
   late BackendConnection connection;
   late FakeSecureStoragePlatform storage;
+  late LanguageSetting language;
 
   setUp(() async {
     storage = FakeSecureStoragePlatform();
@@ -30,6 +33,7 @@ void main() {
     );
     connection = BackendConnection();
     await connection.loadStored();
+    language = LanguageSetting();
     await connection.connect(url: 'https://imprimur-api-staging.example.workers.dev', passphrase: 'letmein');
   });
 
@@ -50,9 +54,12 @@ void main() {
   /// settings has somewhere to go back to.
   Future<void> pumpSettings(WidgetTester tester, {UpdateService? updates}) async {
     await tester.pumpWidget(
-      ChangeNotifierProvider.value(
-        value: connection,
-        child: MaterialApp(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: connection),
+          ChangeNotifierProvider.value(value: language),
+        ],
+        child: localizedApp(
           home: Builder(
             builder: (context) => Scaffold(
               body: TextButton(
@@ -226,6 +233,32 @@ void main() {
     await pumpSettings(tester);
     expect(find.text('Check for updates'), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('switches the app to the chosen language right away', (tester) async {
+    await pumpSettings(tester);
+    expect(find.text('Device language'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('language')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Français').last);
+    await tester.pumpAndSettle();
+
+    expect(language.locale, const Locale('fr'));
+  });
+
+  testWidgets('says when the language can\'t be remembered', (tester) async {
+    await pumpSettings(tester);
+    storage.failWritesWith = Exception('keystore unavailable');
+
+    await tester.tap(find.byKey(const ValueKey('language')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Français').last);
+    await tester.pumpAndSettle();
+
+    // Still switched, for now.
+    expect(language.locale, const Locale('fr'));
+    expect(find.textContaining("The language couldn't be saved"), findsOneWidget);
+  });
 }
 
 /// Offers v0.4.0 (permission already granted) and downloads it until

@@ -30,8 +30,10 @@ The connect screen pre-fills `http://127.0.0.1:8787` (from
 - `lib/models/` - `Frame`
 - `lib/services/` - `BackendConnection` (stores/tests the backend URL +
   passphrase), `FrameService` (the only layer making data requests),
-  `UpdateService` (in-app updates from GitHub Release APKs)
-- `lib/screens/` - Connect, Home
+  `UpdateService` (in-app updates from GitHub Release APKs),
+  `LanguageSetting` (the language chosen in settings)
+- `lib/l10n/` - the UI's English and French strings (`app_*.arb`)
+- `lib/screens/` - Connect, Home, Set, Settings
 - `backend/` - Cloudflare Worker (Hono) + D1; see `backend/README.md`
 - `mcp-server/` - MCP server Worker; see `mcp-server/README.md`
 

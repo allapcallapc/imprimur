@@ -1,0 +1,384 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for French (`fr`).
+class AppLocalizationsFr extends AppLocalizations {
+  AppLocalizationsFr([String locale = 'fr']) : super(locale);
+
+  @override
+  String get cancel => 'Annuler';
+
+  @override
+  String get add => 'Ajouter';
+
+  @override
+  String get save => 'Enregistrer';
+
+  @override
+  String get delete => 'Supprimer';
+
+  @override
+  String get retry => 'Réessayer';
+
+  @override
+  String get nameLabel => 'Nom';
+
+  @override
+  String deleteNamedTitle(String name) {
+    return 'Supprimer « $name » ?';
+  }
+
+  @override
+  String get connectTitle => 'Connectez-vous à votre serveur Imprimur';
+
+  @override
+  String get backendUrlLabel => 'URL du serveur';
+
+  @override
+  String get passphraseLabel => 'Phrase secrète';
+
+  @override
+  String get connectButton => 'Se connecter';
+
+  @override
+  String get connectMissingFields =>
+      'Entrez l\'URL du serveur et la phrase secrète.';
+
+  @override
+  String get connectFailed =>
+      'Impossible de joindre un serveur Imprimur à cette URL avec cette phrase secrète.';
+
+  @override
+  String get settingsTooltip => 'Paramètres';
+
+  @override
+  String get newSet => 'Nouvelle composition';
+
+  @override
+  String get newSetSubtitle => 'Un groupe de cadres sur un même mur';
+
+  @override
+  String get newFrame => 'Nouveau cadre';
+
+  @override
+  String get homeEmpty =>
+      'Aucune composition pour l\'instant. Touchez + pour en créer une pour l\'un de vos murs.';
+
+  @override
+  String get setsHeading => 'Compositions';
+
+  @override
+  String get noSetsYet =>
+      'Aucune composition pour l\'instant. Touchez + pour en créer une.';
+
+  @override
+  String get framesWithoutSet => 'Cadres hors composition';
+
+  @override
+  String frameCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count cadres',
+      one: '$count cadre',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get replacePhoto => 'Remplacer la photo';
+
+  @override
+  String get choosePhoto => 'Choisir une photo';
+
+  @override
+  String get removePhoto => 'Retirer la photo';
+
+  @override
+  String get editFrame => 'Modifier le cadre';
+
+  @override
+  String get couldNotOpenPhotos => 'Impossible d\'ouvrir vos photos.';
+
+  @override
+  String get uploadingPhoto => 'Envoi de la photo…';
+
+  @override
+  String removePhotoTitle(String name) {
+    return 'Retirer la photo de « $name » ?';
+  }
+
+  @override
+  String get removePhotoMessage =>
+      'La photo est supprimée d\'Imprimur. La copie dans votre galerie est conservée.';
+
+  @override
+  String get remove => 'Retirer';
+
+  @override
+  String get deleteFrameMessage => 'Le cadre est supprimé définitivement.';
+
+  @override
+  String get addExistingFrame => 'Ou ajoutez un cadre hors composition :';
+
+  @override
+  String get renameSet => 'Renommer la composition';
+
+  @override
+  String get deleteSet => 'Supprimer la composition';
+
+  @override
+  String get deleteSetMessage => 'Ses cadres sont conservés, hors composition.';
+
+  @override
+  String get addFrameTooltip => 'Ajouter un cadre';
+
+  @override
+  String get setEmpty =>
+      'Aucun cadre dans cette composition pour l\'instant. Touchez + pour en ajouter un.';
+
+  @override
+  String get setHint =>
+      'Faites glisser un cadre pour le placer comme sur votre mur. Touchez-le pour lui donner une photo ou le modifier.';
+
+  @override
+  String get enterName => 'Entrez un nom';
+
+  @override
+  String get outerSize => 'Taille extérieure du cadre';
+
+  @override
+  String get inches => 'Pouces';
+
+  @override
+  String get centimeters => 'Centimètres';
+
+  @override
+  String get widthLabel => 'Largeur';
+
+  @override
+  String get heightLabel => 'Hauteur';
+
+  @override
+  String get setLabel => 'Composition';
+
+  @override
+  String get noSet => 'Aucune composition';
+
+  @override
+  String get enterSize => 'Entrez une taille';
+
+  @override
+  String atMostSize(String number, String unit) {
+    return '$number $unit au maximum';
+  }
+
+  @override
+  String get unitInchShort => 'po';
+
+  @override
+  String get unitCmShort => 'cm';
+
+  @override
+  String get decimalSeparator => ',';
+
+  @override
+  String frameSize(String width, String height, String unit) {
+    return '$width × $height $unit';
+  }
+
+  @override
+  String get settingsTitle => 'Paramètres';
+
+  @override
+  String get backendHeading => 'Serveur';
+
+  @override
+  String get notConnected => 'Non connecté';
+
+  @override
+  String get backendSubtitle =>
+      'Les cadres, compositions et photos sont stockés ici.';
+
+  @override
+  String get disconnect => 'Se déconnecter';
+
+  @override
+  String get disconnectTitle => 'Se déconnecter du serveur ?';
+
+  @override
+  String get disconnectMessage =>
+      'Vous devrez saisir à nouveau l\'URL et la phrase secrète pour vous reconnecter.';
+
+  @override
+  String get disconnectFailed =>
+      'Déconnexion impossible : le stockage sécurisé de l\'appareil a échoué. Réessayez.';
+
+  @override
+  String get languageHeading => 'Langue';
+
+  @override
+  String get languageDevice => 'Langue de l\'appareil';
+
+  @override
+  String get languageNameEn => 'English';
+
+  @override
+  String get languageNameFr => 'Français';
+
+  @override
+  String get languageSaveFailed =>
+      'La langue n\'a pas pu être enregistrée sur cet appareil : elle reviendra au prochain lancement.';
+
+  @override
+  String get aboutHeading => 'À propos';
+
+  @override
+  String get versionLoading => 'Version…';
+
+  @override
+  String version(String version) {
+    return 'Version $version';
+  }
+
+  @override
+  String get versionUnknown => 'inconnue';
+
+  @override
+  String get checkForUpdates => 'Rechercher des mises à jour';
+
+  @override
+  String get upToDate => 'L\'application est à jour.';
+
+  @override
+  String get updateCheckFailed => 'Impossible de rechercher des mises à jour.';
+
+  @override
+  String get updateUnreachable =>
+      'Impossible de rechercher des mises à jour : GitHub est injoignable. Vérifiez votre connexion.';
+
+  @override
+  String updateHttpError(int status) {
+    return 'Impossible de rechercher des mises à jour : GitHub a répondu par une erreur (HTTP $status).';
+  }
+
+  @override
+  String get updateUnreadable =>
+      'Impossible de rechercher des mises à jour : la réponse de GitHub est illisible.';
+
+  @override
+  String updateNotReady(String version) {
+    return 'La version $version est sortie mais n\'est pas encore téléchargeable. Réessayez dans quelques minutes.';
+  }
+
+  @override
+  String get updateAvailable => 'Mise à jour disponible';
+
+  @override
+  String updateAvailableMessage(String version) {
+    return 'La version $version est disponible. Mettre à jour maintenant ?';
+  }
+
+  @override
+  String get later => 'Plus tard';
+
+  @override
+  String get updateNow => 'Mettre à jour';
+
+  @override
+  String get installPermissionMessage =>
+      'Pour installer cette mise à jour, l\'autorisation d\'installer des applis inconnues est nécessaire. Accordez-la dans les paramètres, puis relancez « Rechercher des mises à jour ».';
+
+  @override
+  String get openSettings => 'Ouvrir les paramètres';
+
+  @override
+  String get downloadingUpdate => 'Téléchargement de la mise à jour';
+
+  @override
+  String get downloadFailed => 'Impossible de télécharger la mise à jour.';
+
+  @override
+  String errorWithStatus(String message, int status) {
+    return '$message (HTTP $status)';
+  }
+
+  @override
+  String get errorNetwork => 'Serveur injoignable. Vérifiez votre connexion.';
+
+  @override
+  String get errorUnknown => 'Une erreur est survenue.';
+
+  @override
+  String get errorLoadFrames => 'Impossible de charger les cadres.';
+
+  @override
+  String get errorAddFrame => 'Impossible d\'ajouter le cadre.';
+
+  @override
+  String get errorSaveFrame => 'Impossible d\'enregistrer le cadre.';
+
+  @override
+  String get errorDeleteFrame => 'Impossible de supprimer le cadre.';
+
+  @override
+  String get errorSavePhoto => 'Impossible d\'enregistrer la photo.';
+
+  @override
+  String get errorRemovePhoto => 'Impossible de retirer la photo.';
+
+  @override
+  String get errorLoadPhoto => 'Impossible de charger la photo.';
+
+  @override
+  String get errorLoadSets => 'Impossible de charger les compositions.';
+
+  @override
+  String get errorAddSet => 'Impossible d\'ajouter la composition.';
+
+  @override
+  String get errorRenameSet => 'Impossible de renommer la composition.';
+
+  @override
+  String get errorDeleteSet => 'Impossible de supprimer la composition.';
+
+  @override
+  String get errorUnauthorized =>
+      'Le serveur a refusé la phrase secrète. Déconnectez-vous dans les paramètres, puis reconnectez-vous.';
+
+  @override
+  String get errorFrameNotFound => 'Ce cadre n\'existe plus.';
+
+  @override
+  String get errorSetNotFound => 'Cette composition n\'existe plus.';
+
+  @override
+  String get errorNameTooLong => 'Le nom est trop long.';
+
+  @override
+  String get errorPhotoEmpty => 'La photo est vide.';
+
+  @override
+  String get errorPhotoHeic =>
+      'Les photos HEIC ne sont pas encore prises en charge. Choisissez un JPEG, ou réglez votre appareil photo pour enregistrer en JPEG.';
+
+  @override
+  String get errorPhotoUnsupported =>
+      'La photo doit être une image JPEG, PNG ou WebP.';
+
+  @override
+  String errorPhotoTooLarge(int megabytes) {
+    return 'La photo ne doit pas dépasser $megabytes Mo.';
+  }
+
+  @override
+  String get errorPhotoChanged =>
+      'La photo du cadre a changé entre-temps. Réessayez.';
+
+  @override
+  String get errorPhotoMissing => 'La photo de ce cadre est introuvable.';
+}
