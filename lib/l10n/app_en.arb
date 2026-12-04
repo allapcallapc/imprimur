@@ -246,6 +246,34 @@
       }
     }
   },
+  "photoOpening": "Photo opening (optional)",
+  "@photoOpening": {
+    "description": "Frame dialog: heading of the opening size."
+  },
+  "photoOpeningHint": "The window the photo shows through, inside the mat if there is one. Leave empty if you don't know it yet.",
+  "@photoOpeningHint": {
+    "description": "Explains the photo opening."
+  },
+  "openingBothSides": "Enter both sides, or neither",
+  "@openingBothSides": {
+    "description": "Only one side of the opening is filled in."
+  },
+  "openingTooLarge": "Larger than the frame",
+  "@openingTooLarge": {
+    "description": "An opening side is larger than the frame."
+  },
+  "sizeWithOpening": "{size} · opening {opening}",
+  "@sizeWithOpening": {
+    "description": "A frame's size and its photo opening, e.g. \"11 × 14 in · opening 8 × 10 in\".",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      },
+      "opening": {
+        "type": "String"
+      }
+    }
+  },
   "settingsTitle": "Settings",
   "@settingsTitle": {
     "description": "Settings screen title."
@@ -506,5 +534,9 @@
   "errorPhotoMissing": "This frame's photo is missing.",
   "@errorPhotoMissing": {
     "description": "Backend code \"photo_missing\"."
+  },
+  "errorOpeningTooLarge": "The photo opening must fit inside the frame.",
+  "@errorOpeningTooLarge": {
+    "description": "Backend code \"opening_too_large\"."
   }
 }

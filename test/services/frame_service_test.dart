@@ -70,6 +70,8 @@ void main() {
           'heightMm': 254.0,
           'unit': 'in',
           'setId': 2,
+          'openingWidthMm': null,
+          'openingHeightMm': null,
         });
       });
 

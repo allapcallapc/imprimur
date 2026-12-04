@@ -42,12 +42,13 @@ Future<bool> showFrameActions(
                 constraints: BoxConstraints(
                   maxHeight: MediaQuery.sizeOf(context).height * 0.4,
                 ),
-                // The frame's shape, so the preview shows roughly what will
-                // be visible in it (exact cropping comes with printing).
-                // Centred so a tall frame can be narrower than the sheet.
+                // The opening's shape (else the frame's), so the preview
+                // shows roughly what will be visible in it (exact cropping
+                // comes later). Centred so a tall one can be narrower than
+                // the sheet.
                 child: Center(
                   child: AspectRatio(
-                    aspectRatio: frame.widthMm / frame.heightMm,
+                    aspectRatio: frame.photoAspectRatio,
                     child: FramePhoto(frame: frame, load: service.photo),
                   ),
                 ),

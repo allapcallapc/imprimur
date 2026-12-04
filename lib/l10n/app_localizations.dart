@@ -416,6 +416,36 @@ abstract class AppLocalizations {
   /// **'{width} × {height} {unit}'**
   String frameSize(String width, String height, String unit);
 
+  /// Frame dialog: heading of the opening size.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo opening (optional)'**
+  String get photoOpening;
+
+  /// Explains the photo opening.
+  ///
+  /// In en, this message translates to:
+  /// **'The window the photo shows through, inside the mat if there is one. Leave empty if you don\'t know it yet.'**
+  String get photoOpeningHint;
+
+  /// Only one side of the opening is filled in.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter both sides, or neither'**
+  String get openingBothSides;
+
+  /// An opening side is larger than the frame.
+  ///
+  /// In en, this message translates to:
+  /// **'Larger than the frame'**
+  String get openingTooLarge;
+
+  /// A frame's size and its photo opening, e.g. "11 × 14 in · opening 8 × 10 in".
+  ///
+  /// In en, this message translates to:
+  /// **'{size} · opening {opening}'**
+  String sizeWithOpening(String size, String opening);
+
   /// Settings screen title.
   ///
   /// In en, this message translates to:
@@ -757,6 +787,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This frame\'s photo is missing.'**
   String get errorPhotoMissing;
+
+  /// Backend code "opening_too_large".
+  ///
+  /// In en, this message translates to:
+  /// **'The photo opening must fit inside the frame.'**
+  String get errorOpeningTooLarge;
 }
 
 class _AppLocalizationsDelegate

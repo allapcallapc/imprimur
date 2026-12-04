@@ -192,6 +192,24 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get photoOpening => 'Ouverture pour la photo (facultatif)';
+
+  @override
+  String get photoOpeningHint =>
+      'La fenêtre par laquelle on voit la photo, à l\'intérieur du passe-partout s\'il y en a un. Laissez vide si vous ne la connaissez pas encore.';
+
+  @override
+  String get openingBothSides => 'Entrez les deux côtés, ou aucun';
+
+  @override
+  String get openingTooLarge => 'Plus grande que le cadre';
+
+  @override
+  String sizeWithOpening(String size, String opening) {
+    return '$size · ouverture $opening';
+  }
+
+  @override
   String get settingsTitle => 'Paramètres';
 
   @override
@@ -384,4 +402,8 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get errorPhotoMissing => 'La photo de ce cadre est introuvable.';
+
+  @override
+  String get errorOpeningTooLarge =>
+      'L\'ouverture pour la photo doit tenir dans le cadre.';
 }

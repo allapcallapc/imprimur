@@ -17,6 +17,9 @@ export interface Frame {
   setId: number | null;
   xMm: number | null;
   yMm: number | null;
+  /** The photo opening (inside the mat, centred), or both null if unknown. */
+  openingWidthMm: number | null;
+  openingHeightMm: number | null;
   /** When the frame's current photo was assigned (ISO 8601), or null. */
   photoAssignedAt: string | null;
 }
@@ -35,10 +38,18 @@ export interface NewFrame {
   setId?: number | null;
   xMm?: number;
   yMm?: number;
+  /** Both or neither. */
+  openingWidthMm?: number;
+  openingHeightMm?: number;
 }
 
-/** Fields accepted when updating a frame (see PATCH /frames/:id). */
-export type FrameChanges = Partial<Omit<NewFrame, 'setId'>> & { setId?: number | null };
+/** Fields accepted when updating a frame (see PATCH /frames/:id). The
+ * opening's width and height go together; both null clears it. */
+export type FrameChanges = Partial<Omit<NewFrame, 'setId' | 'openingWidthMm' | 'openingHeightMm'>> & {
+  setId?: number | null;
+  openingWidthMm?: number | null;
+  openingHeightMm?: number | null;
+};
 
 export class ImprimurApiError extends Error {
   constructor(

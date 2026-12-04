@@ -53,6 +53,11 @@
   "unitCmShort": "cm",
   "decimalSeparator": ",",
   "frameSize": "{width} × {height} {unit}",
+  "photoOpening": "Ouverture pour la photo (facultatif)",
+  "photoOpeningHint": "La fenêtre par laquelle on voit la photo, à l'intérieur du passe-partout s'il y en a un. Laissez vide si vous ne la connaissez pas encore.",
+  "openingBothSides": "Entrez les deux côtés, ou aucun",
+  "openingTooLarge": "Plus grande que le cadre",
+  "sizeWithOpening": "{size} · ouverture {opening}",
   "settingsTitle": "Paramètres",
   "backendHeading": "Serveur",
   "notConnected": "Non connecté",
@@ -109,5 +114,6 @@
   "errorPhotoUnsupported": "La photo doit être une image JPEG, PNG ou WebP.",
   "errorPhotoTooLarge": "La photo ne doit pas dépasser {megabytes} Mo.",
   "errorPhotoChanged": "La photo du cadre a changé entre-temps. Réessayez.",
-  "errorPhotoMissing": "La photo de ce cadre est introuvable."
+  "errorPhotoMissing": "La photo de ce cadre est introuvable.",
+  "errorOpeningTooLarge": "L'ouverture pour la photo doit tenir dans le cadre."
 }

@@ -35,8 +35,8 @@ async function connect(fetchImpl: typeof fetch): Promise<Client> {
 function fakeBackend() {
   const sets: FrameSet[] = [{ id: 1, name: 'Living room wall' }];
   const frames: Frame[] = [
-    { id: 2, name: 'Couple', widthMm: 279.4, heightMm: 355.6, unit: 'in', setId: 1, xMm: 0, yMm: 0, photoAssignedAt: '2026-12-01T10:00:00.000Z' },
-    { id: 3, name: 'Loose', widthMm: 300, heightMm: 400, unit: 'cm', setId: null, xMm: null, yMm: null, photoAssignedAt: null },
+    { id: 2, name: 'Couple', widthMm: 279.4, heightMm: 355.6, unit: 'in', setId: 1, xMm: 0, yMm: 0, openingWidthMm: null, openingHeightMm: null, photoAssignedAt: '2026-12-01T10:00:00.000Z' },
+    { id: 3, name: 'Loose', widthMm: 300, heightMm: 400, unit: 'cm', setId: null, xMm: null, yMm: null, openingWidthMm: 200, openingHeightMm: 300, photoAssignedAt: null },
   ];
   const bodies: Array<{ method: string; path: string; body: Record<string, unknown> }> = [];
   let nextId = 10;
@@ -66,7 +66,7 @@ function fakeBackend() {
     if (resource === 'frames') {
       if (method === 'GET') return jsonResponse(frames);
       if (method === 'POST') {
-        const frame = { setId: null, xMm: null, yMm: null, photoAssignedAt: null, ...body, id: nextId++ } as Frame;
+        const frame = { setId: null, xMm: null, yMm: null, openingWidthMm: null, openingHeightMm: null, photoAssignedAt: null, ...body, id: nextId++ } as Frame;
         if (frame.setId !== null && frame.xMm === null) {
           frame.xMm = 500;
           frame.yMm = 0;
@@ -123,10 +123,17 @@ describe('Imprimur MCP tools', () => {
         {
           id: 1,
           name: 'Living room wall',
-          frames: [{ id: 2, name: 'Couple', unit: 'in', width: 11, height: 14, setId: 1, x: 0, y: 0, photoAssignedAt: '2026-12-01T10:00:00.000Z' }],
+          frames: [
+            {
+              id: 2, name: 'Couple', unit: 'in', width: 11, height: 14, setId: 1, x: 0, y: 0,
+              openingWidth: null, openingHeight: null, photoAssignedAt: '2026-12-01T10:00:00.000Z',
+            },
+          ],
         },
       ],
-      framesWithoutSet: [{ id: 3, name: 'Loose', unit: 'cm', width: 30, height: 40, setId: null, x: null, y: null, photoAssignedAt: null }],
+      framesWithoutSet: [
+        { id: 3, name: 'Loose', unit: 'cm', width: 30, height: 40, setId: null, x: null, y: null, openingWidth: 20, openingHeight: 30, photoAssignedAt: null },
+      ],
     });
   });
 
@@ -161,6 +168,29 @@ describe('Imprimur MCP tools', () => {
 
     await call('add_frame', { name: 'Loose', width: 20, height: 30, unit: 'cm' });
     expect(lastBody().body).toEqual({ name: 'Loose', widthMm: 200, heightMm: 300, unit: 'cm', setId: null });
+  });
+
+  it('add_frame sends the photo opening in millimetres, given together', async () => {
+    const frame = await call('add_frame', { name: 'Matted', width: 11, height: 14, unit: 'in', openingWidth: 7.5, openingHeight: 9.5 });
+    const sent = lastBody().body;
+    expect(sent.openingWidthMm).toBeCloseTo(190.5);
+    expect(sent.openingHeightMm).toBeCloseTo(241.3);
+    expect(frame).toMatchObject({ openingWidth: 7.5, openingHeight: 9.5 });
+
+    const half = await client.callTool({
+      name: 'add_frame',
+      arguments: { name: 'Half', width: 11, height: 14, unit: 'in', openingWidth: 7.5 },
+    });
+    expect(half.isError).toBe(true);
+    expect(textOf(half)).toContain('go together');
+  });
+
+  it('update_frame sets the opening in the frame\'s unit, or clears it', async () => {
+    await call('update_frame', { frameId: 3, openingWidth: 21, openingHeight: 29.7 });
+    expect(lastBody().body).toEqual({ openingWidthMm: 210, openingHeightMm: 297 });
+
+    await call('update_frame', { frameId: 3, openingWidth: null, openingHeight: null });
+    expect(lastBody().body).toEqual({ openingWidthMm: null, openingHeightMm: null });
   });
 
   it('add_frame refuses a position without a set', async () => {
@@ -231,7 +261,13 @@ describe('Imprimur MCP tools', () => {
 describe('describeFrame', () => {
   it('rounds lengths to two decimals in the frame\'s unit', () => {
     expect(
-      describeFrame({ id: 1, name: 'A', widthMm: 100, heightMm: 127, unit: 'in', setId: 2, xMm: 12.7, yMm: 0, photoAssignedAt: null }),
-    ).toEqual({ id: 1, name: 'A', unit: 'in', width: 3.94, height: 5, setId: 2, x: 0.5, y: 0, photoAssignedAt: null });
+      describeFrame({
+        id: 1, name: 'A', widthMm: 100, heightMm: 127, unit: 'in', setId: 2, xMm: 12.7, yMm: 0,
+        openingWidthMm: 76.2, openingHeightMm: 101.6, photoAssignedAt: null,
+      }),
+    ).toEqual({
+      id: 1, name: 'A', unit: 'in', width: 3.94, height: 5, setId: 2, x: 0.5, y: 0,
+      openingWidth: 3, openingHeight: 4, photoAssignedAt: null,
+    });
   });
 });

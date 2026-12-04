@@ -30,12 +30,16 @@ extension AppLocalizationsHelpers on AppLocalizations {
   /// [mm] in [unit], e.g. "12.7" in English, "12,7" in French.
   String lengthNumber(LengthUnit unit, double mm) => unit.formatNumber(mm, decimalSeparator: decimalSeparator);
 
-  /// [frame]'s outer size in its unit, e.g. "8 × 10 in" / "8 × 10 po".
-  String sizeOf(Frame frame) => frameSize(
-        lengthNumber(frame.unit, frame.widthMm),
-        lengthNumber(frame.unit, frame.heightMm),
-        unitLabel(frame.unit),
-      );
+  /// [frame]'s outer size in its unit, e.g. "8 × 10 in" / "8 × 10 po",
+  /// then its photo opening when known: "11 × 14 in · opening 8 × 10 in".
+  String sizeOf(Frame frame) {
+    final outer = _size(frame.unit, frame.widthMm, frame.heightMm);
+    if (!frame.hasOpening) return outer;
+    return sizeWithOpening(outer, _size(frame.unit, frame.openingWidthMm!, frame.openingHeightMm!));
+  }
+
+  String _size(LengthUnit unit, double widthMm, double heightMm) =>
+      frameSize(lengthNumber(unit, widthMm), lengthNumber(unit, heightMm), unitLabel(unit));
 
   /// What to tell the user about [error], thrown by a service.
   String describeError(Object error) => switch (error) {
@@ -52,6 +56,7 @@ extension AppLocalizationsHelpers on AppLocalizations {
       'frame_not_found' => errorFrameNotFound,
       'set_not_found' => errorSetNotFound,
       'name_too_long' => errorNameTooLong,
+      'opening_too_large' => errorOpeningTooLarge,
       'photo_empty' => errorPhotoEmpty,
       'photo_heic' => errorPhotoHeic,
       'photo_unsupported' => errorPhotoUnsupported,
