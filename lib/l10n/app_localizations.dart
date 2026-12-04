@@ -560,6 +560,12 @@ abstract class AppLocalizations {
   /// **'Version {version} is out but not ready to download yet. Try again in a few minutes.'**
   String updateNotReady(String version);
 
+  /// Check for updates found one, but another update is already being offered or downloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'An update is already in progress.'**
+  String get updateAlreadyInProgress;
+
   /// Update dialog title.
   ///
   /// In en, this message translates to:

@@ -10,6 +10,7 @@ import 'package:imprimur/screens/settings_screen.dart';
 import 'package:imprimur/services/backend_connection.dart';
 import 'package:imprimur/services/language_setting.dart';
 import 'package:imprimur/services/update_service.dart';
+import 'package:imprimur/widgets/update_dialog.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
@@ -20,6 +21,8 @@ void main() {
   late BackendConnection connection;
   late FakeSecureStoragePlatform storage;
   late LanguageSetting language;
+
+  tearDown(debugResetUpdateInProgress);
 
   setUp(() async {
     storage = FakeSecureStoragePlatform();

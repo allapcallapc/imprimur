@@ -175,11 +175,31 @@ void main() {
       await expectLater(service.downloadApk(update), throwsA(isA<TimeoutException>()));
     });
 
-    test('refuses an error page instead of saving it as the APK', () async {
-      final service = serviceSending([utf8.encode('Not Found')], status: 404);
+    test('refuses an error page instead of saving it as the APK, without waiting for it', () async {
+      // An earlier download's APK.
+      apk().createSync(recursive: true);
+      // The error page never finishes: refused all the same.
+      final service = serviceSending([utf8.encode('Not Found')], status: 404, after: Completer<void>().future);
 
       await expectLater(service.downloadApk(update), throwsA(isA<http.ClientException>()));
       expect(apk().existsSync(), isFalse);
+    });
+
+    test('closes an answer that comes after giving up', () async {
+      final answer = Completer<http.StreamedResponse>();
+      var cancelled = false;
+      final body = StreamController<List<int>>(onCancel: () => cancelled = true);
+      final service = UpdateService(
+        httpClient: MockClient.streaming((request, _) => answer.future),
+        downloadDirectory: () async => dir,
+        stallTimeout: const Duration(milliseconds: 50),
+      );
+
+      await expectLater(service.downloadApk(update), throwsA(isA<TimeoutException>()));
+      answer.complete(http.StreamedResponse(body.stream, 200));
+      await pumpEventQueue();
+
+      expect(cancelled, isTrue);
     });
   });
 }

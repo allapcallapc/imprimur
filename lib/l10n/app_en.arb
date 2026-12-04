@@ -357,6 +357,10 @@
       }
     }
   },
+  "updateAlreadyInProgress": "An update is already in progress.",
+  "@updateAlreadyInProgress": {
+    "description": "Check for updates found one, but another update is already being offered or downloaded."
+  },
   "updateAvailable": "Update available",
   "@updateAvailable": {
     "description": "Update dialog title."

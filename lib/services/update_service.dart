@@ -168,8 +168,8 @@ class UpdateService {
   /// provides a content length (GitHub Releases always does).
   ///
   /// Throws if the download fails, or stalls for [stallTimeout] (a
-  /// [TimeoutException]); nothing is installed then, and the partial file
-  /// is deleted.
+  /// [TimeoutException]); nothing is installed then, and no APK is left
+  /// behind.
   Future<void> downloadAndInstall(
     UpdateInfo update, {
     void Function(double progress)? onProgress,
@@ -190,12 +190,24 @@ class UpdateService {
       await apkDir.create(recursive: true);
     }
     final file = File('${apkDir.path}/imprimur-update.apk');
+    // An earlier download's APK: not kept, whether or not this one works.
+    if (await file.exists()) await file.delete();
 
     final request = http.Request('GET', Uri.parse(update.downloadUrl));
-    final streamedResponse = await _httpClient.send(request).timeout(stallTimeout);
+    final sending = _httpClient.send(request);
+    final http.StreamedResponse streamedResponse;
+    try {
+      streamedResponse = await sending.timeout(stallTimeout);
+    } on TimeoutException {
+      // If it answers after all, close that connection rather than leave
+      // it open unread.
+      unawaited(sending.then(_discard, onError: (_) {}));
+      rethrow;
+    }
     if (streamedResponse.statusCode != 200) {
-      // Not the APK (e.g. an error page): don't hand it to the installer.
-      await streamedResponse.stream.drain<void>().catchError((_) {});
+      // Not the APK (e.g. an error page): don't hand it to the installer,
+      // nor wait for the rest of it.
+      _discard(streamedResponse);
       throw http.ClientException('Download failed (HTTP ${streamedResponse.statusCode})', request.url);
     }
     final total = streamedResponse.contentLength ?? 0;
@@ -218,6 +230,10 @@ class UpdateService {
     await sink.close();
     return file;
   }
+
+  /// Stops reading [response], closing its connection.
+  static void _discard(http.StreamedResponse response) =>
+      unawaited(response.stream.listen(null, onError: (_) {}).cancel());
 
   Future<bool> isInstallPermissionGranted() async {
     if (!isSupported) return true;

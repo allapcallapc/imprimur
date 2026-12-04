@@ -6,6 +6,8 @@ import 'package:imprimur/services/update_service.dart';
 import 'package:imprimur/widgets/update_dialog.dart';
 
 void main() {
+  tearDown(debugResetUpdateInProgress);
+
   const update = UpdateInfo(version: '0.4.0', downloadUrl: 'https://example.com/a.apk');
 
   testWidgets('offers an update only once at a time', (tester) async {
@@ -21,8 +23,10 @@ void main() {
 
     // E.g. the check at launch and Settings' both finding the update.
     unawaited(showUpdateAvailableDialog(context, service, update));
-    unawaited(showUpdateAvailableDialog(context, service, update));
+    final second = showUpdateAvailableDialog(context, service, update);
     await tester.pumpAndSettle();
+    // The second says it showed nothing, so its caller can say why.
+    expect(await second, isFalse);
     expect(find.text('Version 0.4.0 is available. Update now?'), findsOneWidget);
 
     await tester.tap(find.text('Later'));
