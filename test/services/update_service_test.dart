@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -104,5 +106,80 @@ void main() {
     final update = await serviceFor(client).checkForUpdate();
 
     expect(update!.version, '2.0.0');
+  });
+
+  group('downloadApk', () {
+    late Directory dir;
+    const update = UpdateInfo(version: '1.1.0', downloadUrl: 'https://example.com/app-release.apk');
+
+    setUp(() async => dir = await Directory.systemTemp.createTemp('imprimur_update_test'));
+    tearDown(() => dir.delete(recursive: true));
+
+    File apk() => File('${dir.path}/apk_updates/imprimur-update.apk');
+
+    /// Answers the APK request with [chunks], then [after]: the end of the
+    /// download, or nothing more (a stalled connection) when it never
+    /// completes.
+    UpdateService serviceSending(
+      List<List<int>> chunks, {
+      int status = 200,
+      Future<void>? after,
+      Duration stallTimeout = const Duration(seconds: 30),
+    }) {
+      final client = MockClient.streaming((request, _) async {
+        final body = StreamController<List<int>>();
+        for (final chunk in chunks) {
+          body.add(chunk);
+        }
+        (after ?? Future<void>.value()).then((_) => body.close());
+        return http.StreamedResponse(body.stream, status, contentLength: 4);
+      });
+      return UpdateService(
+        httpClient: client,
+        downloadDirectory: () async => dir,
+        stallTimeout: stallTimeout,
+      );
+    }
+
+    test('writes the APK and reports progress', () async {
+      final progress = <double>[];
+      final file = await serviceSending([
+        [1, 2],
+        [3, 4],
+      ]).downloadApk(update, onProgress: progress.add);
+
+      expect(await file.readAsBytes(), [1, 2, 3, 4]);
+      expect(progress, [0.5, 1.0]);
+    });
+
+    test('gives up when the download stalls, and deletes the partial file', () async {
+      final service = serviceSending(
+        [
+          [1, 2],
+        ],
+        after: Completer<void>().future, // Never sends the rest.
+        stallTimeout: const Duration(milliseconds: 50),
+      );
+
+      await expectLater(service.downloadApk(update), throwsA(isA<TimeoutException>()));
+      expect(apk().existsSync(), isFalse);
+    });
+
+    test('gives up when the download never starts', () async {
+      final service = UpdateService(
+        httpClient: MockClient.streaming((request, _) => Completer<http.StreamedResponse>().future),
+        downloadDirectory: () async => dir,
+        stallTimeout: const Duration(milliseconds: 50),
+      );
+
+      await expectLater(service.downloadApk(update), throwsA(isA<TimeoutException>()));
+    });
+
+    test('refuses an error page instead of saving it as the APK', () async {
+      final service = serviceSending([utf8.encode('Not Found')], status: 404);
+
+      await expectLater(service.downloadApk(update), throwsA(isA<http.ClientException>()));
+      expect(apk().existsSync(), isFalse);
+    });
   });
 }

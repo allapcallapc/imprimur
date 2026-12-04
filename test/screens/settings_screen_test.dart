@@ -229,6 +229,40 @@ void main() {
     expect(find.byType(SettingsScreen), findsOneWidget);
   }, variant: android);
 
+  testWidgets('a failed or stalled download closes its dialog and says so', (tester) async {
+    final download = Completer<void>();
+    await checkForUpdates(tester, _SlowDownloadUpdates(download.future));
+    await tester.tap(find.text('Update now'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Downloading update'), findsOneWidget);
+
+    download.completeError(TimeoutException('no data for 30 s'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Downloading update'), findsNothing);
+    expect(find.text('Could not download the update.'), findsOneWidget);
+    expect(find.byType(SettingsScreen), findsOneWidget);
+  }, variant: android);
+
+  testWidgets('a double tap on "Check for updates" checks once', (tester) async {
+    var requests = 0;
+    final updates = UpdateService(
+      httpClient: MockClient((_) async {
+        requests++;
+        return http.Response(jsonEncode({'tag_name': 'v0.3.0', 'assets': []}), 200);
+      }),
+    );
+    await pumpSettings(tester, updates: updates);
+
+    final button = find.text('Check for updates');
+    await tester.tap(button);
+    await tester.tap(button, warnIfMissed: false);
+    await tester.pumpAndSettle();
+
+    expect(requests, 1);
+  }, variant: android);
+
   testWidgets('has no update check where updates can\'t be installed (web, desktop)', (tester) async {
     await pumpSettings(tester);
     expect(find.text('Check for updates'), findsNothing);

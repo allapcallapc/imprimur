@@ -65,6 +65,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _checkForUpdates() async {
+    // A second tap before the spinner shows.
+    if (_checkingForUpdate) return;
     setState(() {
       _checkingForUpdate = true;
       _updateStatus = null;

@@ -5,10 +5,32 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../services/update_service.dart';
 
+/// Whether an update is being offered or downloaded somewhere in the app.
+bool _updateInProgress = false;
+
 /// Shows the "update available" prompt and, if the user accepts, walks them
 /// through granting the install-unknown-apps permission (if needed) and
 /// downloading + installing the update.
+///
+/// One at a time in the whole app: the check at launch and Settings'
+/// "Check for updates" can both find the update, and two downloads would
+/// write the same file. While one runs, this returns without showing
+/// anything.
 Future<void> showUpdateAvailableDialog(
+  BuildContext context,
+  UpdateService updateService,
+  UpdateInfo update,
+) async {
+  if (_updateInProgress) return;
+  _updateInProgress = true;
+  try {
+    await _offerUpdate(context, updateService, update);
+  } finally {
+    _updateInProgress = false;
+  }
+}
+
+Future<void> _offerUpdate(
   BuildContext context,
   UpdateService updateService,
   UpdateInfo update,
