@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/allapcallapc/imprimur/compare/v0.3.0...v0.3.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* a stalled update download no longer hangs, and only one update runs at a time ([#11](https://github.com/allapcallapc/imprimur/issues/11)) ([dfe5315](https://github.com/allapcallapc/imprimur/commit/dfe53150f79db28725ca9a2da661e011f24404a7))
+
 ## [0.3.0](https://github.com/allapcallapc/imprimur/compare/v0.2.0...v0.3.0) (2026-12-03)
 
 
