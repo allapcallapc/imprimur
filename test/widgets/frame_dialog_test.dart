@@ -260,6 +260,29 @@ void main() {
       expect(draft.openingHeightMm, 241.3);
     });
 
+    testWidgets('an untouched opening the size of the frame stays valid in another unit', (tester) async {
+      final results = await pumpDialog(
+        tester,
+        frame: const Frame(
+          id: 4,
+          name: 'Full',
+          widthMm: 100,
+          heightMm: 100,
+          unit: LengthUnit.cm,
+          openingWidthMm: 100,
+          openingHeightMm: 100,
+        ),
+      );
+      // 100 mm shows as 3.94 in, which reads back as 100.076 mm.
+      await tester.tap(find.text('Inches'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Larger than the frame'), findsNothing);
+      expect(results.single!.draft!.openingWidthMm, 100);
+    });
+
     testWidgets('can be cleared', (tester) async {
       final results = await pumpDialog(
         tester,

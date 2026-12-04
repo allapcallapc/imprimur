@@ -192,6 +192,9 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get sizeSeparator => '×';
+
+  @override
   String get photoOpening => 'Ouverture pour la photo (facultatif)';
 
   @override
@@ -406,4 +409,7 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get errorOpeningTooLarge =>
       'L\'ouverture pour la photo doit tenir dans le cadre.';
+
+  @override
+  String get errorFrameChanged => 'Le cadre a changé entre-temps. Réessayez.';
 }

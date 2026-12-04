@@ -190,6 +190,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get sizeSeparator => '×';
+
+  @override
   String get photoOpening => 'Photo opening (optional)';
 
   @override
@@ -404,4 +407,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get errorOpeningTooLarge =>
       'The photo opening must fit inside the frame.';
+
+  @override
+  String get errorFrameChanged => 'The frame changed meanwhile. Try again.';
 }

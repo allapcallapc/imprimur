@@ -103,13 +103,16 @@ class _FrameDialogState extends State<_FrameDialog> {
 
   /// An opening side: optional, but both or neither, and at most the
   /// frame's side ([outer]).
-  String? _validateOpening(String? text, _LengthField outer) {
+  String? _validateOpening(_LengthField opening, _LengthField outer) {
     if (_noOpening) return null;
     final l10n = context.l10n;
-    if ((text ?? '').trim().isEmpty) return l10n.openingBothSides;
+    final text = opening.controller.text;
+    if (text.trim().isEmpty) return l10n.openingBothSides;
     final error = _validateLength(text);
     if (error != null) return error;
-    final openingMm = _unit.toMm(_LengthField.parse(text!)!);
+    // Exact sizes when untouched, so a shown (rounded) size never looks
+    // larger than the frame it was.
+    final openingMm = opening.mm(_unit)!;
     final outerMm = outer.mm(_unit);
     // A hair over (rounding of a shown size) still counts as the whole frame.
     if (outerMm != null && openingMm > outerMm + 0.01) return l10n.openingTooLarge;
@@ -196,9 +199,9 @@ class _FrameDialogState extends State<_FrameDialog> {
                       validator: _validateLength,
                     ),
                   ),
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(8, 16, 8, 0),
-                    child: Text('×'),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 16, 8, 0),
+                    child: Text(l10n.sizeSeparator),
                   ),
                   Expanded(
                     child: TextFormField(
@@ -231,12 +234,12 @@ class _FrameDialogState extends State<_FrameDialog> {
                         labelText: l10n.widthLabel,
                         suffixText: l10n.unitLabel(_unit),
                       ),
-                      validator: (text) => _validateOpening(text, _width),
+                      validator: (_) => _validateOpening(_openingWidth, _width),
                     ),
                   ),
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(8, 16, 8, 0),
-                    child: Text('×'),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 16, 8, 0),
+                    child: Text(l10n.sizeSeparator),
                   ),
                   Expanded(
                     child: TextFormField(
@@ -247,7 +250,7 @@ class _FrameDialogState extends State<_FrameDialog> {
                         labelText: l10n.heightLabel,
                         suffixText: l10n.unitLabel(_unit),
                       ),
-                      validator: (text) => _validateOpening(text, _height),
+                      validator: (_) => _validateOpening(_openingHeight, _height),
                     ),
                   ),
                 ],

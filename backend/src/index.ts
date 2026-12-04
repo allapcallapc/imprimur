@@ -120,10 +120,17 @@ function parseOpening(
       };
     }
   }
-  if (opening && (opening.widthMm > outer.widthMm || opening.heightMm > outer.heightMm)) {
+  if (!opening) return null;
+  // A hair over (lengths converted from another unit, or rounded) is the
+  // whole frame, stored as exactly its size.
+  const tolerance = 0.01;
+  if (opening.widthMm > outer.widthMm + tolerance || opening.heightMm > outer.heightMm + tolerance) {
     throw new BadRequest("The photo opening must fit inside the frame.", "opening_too_large");
   }
-  return opening;
+  return {
+    widthMm: Math.min(opening.widthMm, outer.widthMm),
+    heightMm: Math.min(opening.heightMm, outer.heightMm),
+  };
 }
 
 function parseUnit(value: unknown): Unit {
@@ -389,14 +396,24 @@ app.patch("/frames/:id", async (c) => {
     .prepare(
       `update frames set name = ?, width_mm = ?, height_mm = ?, unit = ?,
          set_id = ?, x_mm = ?, y_mm = ?, opening_width_mm = ?, opening_height_mm = ?
-       where id = ? returning ${FRAME_COLUMNS}`,
+       where id = ?
+         -- Only if the size and opening checked above are still the
+         -- frame's: another edit meanwhile could make them not fit.
+         and width_mm = ? and height_mm = ?
+         and opening_width_mm is ? and opening_height_mm is ?
+       returning ${FRAME_COLUMNS}`,
     )
     .bind(
       name, widthMm, heightMm, unit, setId, xMm, yMm,
       opening?.widthMm ?? null, opening?.heightMm ?? null, id,
+      current.width_mm, current.height_mm, current.opening_width_mm, current.opening_height_mm,
     )
     .first<FrameRow>();
-  if (!row) return c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
+  if (!row) {
+    return (await findFrame(db, id))
+      ? c.json({ error: "The frame changed meanwhile. Try again.", code: "frame_changed" }, 409)
+      : c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
+  }
   return c.json(toFrame(row));
 });
 

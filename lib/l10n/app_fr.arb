@@ -53,6 +53,7 @@
   "unitCmShort": "cm",
   "decimalSeparator": ",",
   "frameSize": "{width} × {height} {unit}",
+  "sizeSeparator": "×",
   "photoOpening": "Ouverture pour la photo (facultatif)",
   "photoOpeningHint": "La fenêtre par laquelle on voit la photo, à l'intérieur du passe-partout s'il y en a un. Laissez vide si vous ne la connaissez pas encore.",
   "openingBothSides": "Entrez les deux côtés, ou aucun",
@@ -115,5 +116,6 @@
   "errorPhotoTooLarge": "La photo ne doit pas dépasser {megabytes} Mo.",
   "errorPhotoChanged": "La photo du cadre a changé entre-temps. Réessayez.",
   "errorPhotoMissing": "La photo de ce cadre est introuvable.",
-  "errorOpeningTooLarge": "L'ouverture pour la photo doit tenir dans le cadre."
+  "errorOpeningTooLarge": "L'ouverture pour la photo doit tenir dans le cadre.",
+  "errorFrameChanged": "Le cadre a changé entre-temps. Réessayez."
 }

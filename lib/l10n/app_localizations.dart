@@ -416,6 +416,12 @@ abstract class AppLocalizations {
   /// **'{width} × {height} {unit}'**
   String frameSize(String width, String height, String unit);
 
+  /// Between the width and height fields of a size.
+  ///
+  /// In en, this message translates to:
+  /// **'×'**
+  String get sizeSeparator;
+
   /// Frame dialog: heading of the opening size.
   ///
   /// In en, this message translates to:
@@ -793,6 +799,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The photo opening must fit inside the frame.'**
   String get errorOpeningTooLarge;
+
+  /// Backend code "frame_changed": another edit of the frame happened at the same time.
+  ///
+  /// In en, this message translates to:
+  /// **'The frame changed meanwhile. Try again.'**
+  String get errorFrameChanged;
 }
 
 class _AppLocalizationsDelegate

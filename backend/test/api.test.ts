@@ -454,6 +454,13 @@ describe("photo openings", () => {
     expect(both.status).toBe(200);
   });
 
+  test("an opening a hair over the frame (rounding) is the whole frame", async () => {
+    const frame = await createFrame({ name: "Rounded", widthMm: 83.8, heightMm: 100 });
+    const res = await api("PATCH", `/frames/${frame.id}`, { openingWidthMm: 8.38 * 10, openingHeightMm: 100.005 });
+    expect(res.status).toBe(200);
+    expect(await json(res)).toMatchObject({ openingWidthMm: 83.8, openingHeightMm: 100 });
+  });
+
   test("width and height of the opening go together", async () => {
     const invalid = [
       { openingWidthMm: 100 },

@@ -246,6 +246,10 @@
       }
     }
   },
+  "sizeSeparator": "×",
+  "@sizeSeparator": {
+    "description": "Between the width and height fields of a size."
+  },
   "photoOpening": "Photo opening (optional)",
   "@photoOpening": {
     "description": "Frame dialog: heading of the opening size."
@@ -538,5 +542,9 @@
   "errorOpeningTooLarge": "The photo opening must fit inside the frame.",
   "@errorOpeningTooLarge": {
     "description": "Backend code \"opening_too_large\"."
+  },
+  "errorFrameChanged": "The frame changed meanwhile. Try again.",
+  "@errorFrameChanged": {
+    "description": "Backend code \"frame_changed\": another edit of the frame happened at the same time."
   }
 }

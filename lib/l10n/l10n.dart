@@ -57,6 +57,7 @@ extension AppLocalizationsHelpers on AppLocalizations {
       'set_not_found' => errorSetNotFound,
       'name_too_long' => errorNameTooLong,
       'opening_too_large' => errorOpeningTooLarge,
+      'frame_changed' => errorFrameChanged,
       'photo_empty' => errorPhotoEmpty,
       'photo_heic' => errorPhotoHeic,
       'photo_unsupported' => errorPhotoUnsupported,

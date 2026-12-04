@@ -211,8 +211,8 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
     },
     async ({ frameId, name, width, height, unit, openingWidth, openingHeight, setId, x, y }) =>
       run(async () => {
-        if ((openingWidth === undefined) !== (openingHeight === undefined)) {
-          throw new Error('openingWidth and openingHeight go together.');
+        if ((openingWidth === undefined) !== (openingHeight === undefined) || (openingWidth === null) !== (openingHeight === null)) {
+          throw new Error('openingWidth and openingHeight go together: both numbers, or both null.');
         }
         const usesLengths = [width, height, x, y, openingWidth, openingHeight].some((v) => v !== undefined && v !== null);
         let lengthUnit: Unit = unit ?? 'in';

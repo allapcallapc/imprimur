@@ -191,6 +191,12 @@ describe('Imprimur MCP tools', () => {
 
     await call('update_frame', { frameId: 3, openingWidth: null, openingHeight: null });
     expect(lastBody().body).toEqual({ openingWidthMm: null, openingHeightMm: null });
+
+    const before = lastBody();
+    const mixed = await client.callTool({ name: 'update_frame', arguments: { frameId: 3, openingWidth: null, openingHeight: 8 } });
+    expect(mixed.isError).toBe(true);
+    expect(textOf(mixed)).toContain('go together');
+    expect(lastBody()).toBe(before); // Refused before reaching the backend.
   });
 
   it('add_frame refuses a position without a set', async () => {

@@ -208,6 +208,19 @@ void main() {
     expect(tester.getRect(find.byKey(const ValueKey('photo-2'))), opening);
   });
 
+  testWidgets('an opening as large as the frame keeps its shape inside the moulding', (tester) async {
+    final backend = backendWithFrames();
+    backend.frames.first
+      ..['widthMm'] = 100.0
+      ..['heightMm'] = 300.0
+      ..['openingWidthMm'] = 100.0
+      ..['openingHeightMm'] = 300.0;
+    await pumpSet(tester, backend);
+
+    final opening = tester.getSize(find.byKey(const ValueKey('opening-2')));
+    expect(opening.width / opening.height, closeTo(1 / 3, 0.01));
+  });
+
   testWidgets('shows a frame\'s opening, empty, before it has a photo', (tester) async {
     final backend = backendWithFrames();
     backend.frames.first

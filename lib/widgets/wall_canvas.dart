@@ -203,18 +203,24 @@ class _FrameTile extends StatelessWidget {
             if (frame.hasOpening) ...[
               const ColoredBox(color: AppColors.offWhite), // The mat.
               Center(
-                // Its size to scale; never more than inside the moulding.
-                child: SizedBox(
-                  key: ValueKey('opening-${frame.id}'),
-                  width: frame.openingWidthMm! * scale,
-                  height: frame.openingHeightMm! * scale,
-                  child: photo ??
+                // Its size to scale; never more than inside the moulding,
+                // and always its own shape (the photo's crop).
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: frame.openingWidthMm! * scale,
+                    maxHeight: frame.openingHeightMm! * scale,
+                  ),
+                  child: AspectRatio(
+                    key: ValueKey('opening-${frame.id}'),
+                    aspectRatio: frame.photoAspectRatio,
+                    child: photo ??
                       DecoratedBox(
                         decoration: BoxDecoration(
                           color: Color.lerp(AppColors.offWhite, AppColors.lilac, 0.5),
                           border: Border.all(color: AppColors.navy.withValues(alpha: 0.3), width: 0.5),
                         ),
                       ),
+                  ),
                 ),
               ),
             ] else
