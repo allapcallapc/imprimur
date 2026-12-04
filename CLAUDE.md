@@ -110,7 +110,11 @@ together.
 Frames have a name and an outer size, and can belong to a **set** (a group
 of frames hung together on one wall). Sizes and positions are stored in
 millimetres; each frame remembers the unit its size was typed in (`in` or
-`cm`) only for display. A frame in a set has a position (its top-left
+`cm`) only for display. A frame can also have a **photo opening** (migration
+0004): the window the photo shows through, inside the mat if there is one,
+centred in the frame - the area a print has to cover. It's optional (both
+sides or neither, at most the outer size; `opening_too_large` otherwise),
+and the wall draws a mat around it with the photo only inside it. A frame in a set has a position (its top-left
 corner, from the set's top-left corner) so the set screen can draw the
 wall to scale and let you drag frames into place
 (`lib/widgets/wall_canvas.dart`, snapping maths in
@@ -145,9 +149,8 @@ resolution, never re-compressed since it will be printed), remove it, or
 edit the frame. Photos are drawn inside the frames on the wall
 (`lib/widgets/frame_photo.dart`), cropped to cover for now.
 
-Still to come: the photo opening size, cropping the photo to the frame's
-shape, an exact-size printable PDF, and a history of which photo was in
-which frame.
+Still to come: cropping the photo to the opening's shape, an exact-size
+printable PDF, and a history of which photo was in which frame.
 
 ## Languages: English and French
 

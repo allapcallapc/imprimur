@@ -156,6 +156,8 @@ void main() {
       'heightMm': 405.0,
       'unit': 'cm',
       'setId': null,
+      'openingWidthMm': null,
+      'openingHeightMm': null,
     });
     expect(find.text('30 × 40.5 cm'), findsOneWidget);
   });
@@ -378,6 +380,14 @@ void main() {
             {'id': 2, 'name': 'Grand', 'setId': 1, 'xMm': 0.0, 'yMm': 0.0},
             {'id': 3, 'name': 'Libre', 'widthMm': 127.0, 'heightMm': 180.0, 'unit': 'cm'},
             {'id': 4, 'name': 'Pouces', 'widthMm': 215.9, 'heightMm': 279.4, 'unit': 'in'},
+            {
+              'id': 5,
+              'name': 'Avec passe-partout',
+              'widthMm': 279.4,
+              'heightMm': 355.6,
+              'openingWidthMm': 190.5,
+              'openingHeightMm': 241.3,
+            },
           ],
         ),
       );
@@ -387,6 +397,7 @@ void main() {
       expect(find.text('Cadres hors composition'), findsOneWidget);
       expect(find.text('12,7 × 18 cm'), findsOneWidget);
       expect(find.text('8,5 × 11 po'), findsOneWidget);
+      expect(find.text('11 × 14 po · ouverture 7,5 × 9,5 po'), findsOneWidget);
       expect(find.byTooltip('Paramètres'), findsOneWidget);
     });
 

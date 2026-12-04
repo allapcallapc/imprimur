@@ -99,6 +99,8 @@ void main() {
     expect(find.widgetWithText(TextFormField, '30'), findsOneWidget);
     expect(find.widgetWithText(TextFormField, '40.5'), findsOneWidget);
 
+    await tester.ensureVisible(find.byKey(const ValueKey('frame-set')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('frame-set')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('No set').last);
@@ -169,5 +171,137 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(results.single, isNull);
+  });
+
+  group('photo opening', () {
+    Future<void> fillFrame(WidgetTester tester, {String width = '11', String height = '14'}) async {
+      await tester.enterText(find.byKey(const ValueKey('frame-name')), 'Matted');
+      await tester.enterText(find.byKey(const ValueKey('frame-width')), width);
+      await tester.enterText(find.byKey(const ValueKey('frame-height')), height);
+    }
+
+    Future<void> enterOpening(WidgetTester tester, String width, String height) async {
+      await tester.enterText(find.byKey(const ValueKey('frame-opening-width')), width);
+      await tester.enterText(find.byKey(const ValueKey('frame-opening-height')), height);
+    }
+
+    Future<void> add(WidgetTester tester) async {
+      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('is optional', (tester) async {
+      final results = await pumpDialog(tester);
+      await fillFrame(tester);
+      await add(tester);
+
+      final draft = results.single!.draft!;
+      expect(draft.openingWidthMm, isNull);
+      expect(draft.openingHeightMm, isNull);
+    });
+
+    testWidgets('is saved in millimetres, in the frame\'s unit', (tester) async {
+      final results = await pumpDialog(tester);
+      await fillFrame(tester);
+      await enterOpening(tester, '8', '10,5');
+      await add(tester);
+
+      final draft = results.single!.draft!;
+      expect(draft.openingWidthMm, closeTo(203.2, 1e-9));
+      expect(draft.openingHeightMm, closeTo(266.7, 1e-9));
+    });
+
+    testWidgets('needs both sides, or neither', (tester) async {
+      final results = await pumpDialog(tester);
+      await fillFrame(tester);
+      await enterOpening(tester, '8', '');
+      await add(tester);
+
+      expect(find.text('Enter both sides, or neither'), findsOneWidget);
+      expect(results, isEmpty);
+    });
+
+    testWidgets('must fit inside the frame, and may be the whole frame', (tester) async {
+      final results = await pumpDialog(tester);
+      await fillFrame(tester);
+      await enterOpening(tester, '11.5', '14');
+      await add(tester);
+      expect(find.text('Larger than the frame'), findsOneWidget);
+      expect(results, isEmpty);
+
+      await enterOpening(tester, '11', '14');
+      await add(tester);
+      expect(results.single!.draft!.openingWidthMm, closeTo(279.4, 1e-9));
+    });
+
+    testWidgets('of a frame being edited is shown, converted with the unit, and kept exact', (tester) async {
+      final results = await pumpDialog(
+        tester,
+        frame: const Frame(
+          id: 4,
+          name: 'Matted',
+          widthMm: 279.4,
+          heightMm: 355.6,
+          openingWidthMm: 190.5,
+          openingHeightMm: 241.3,
+        ),
+      );
+      expect(find.widgetWithText(TextFormField, '7.5'), findsOneWidget);
+      expect(find.widgetWithText(TextFormField, '9.5'), findsOneWidget);
+
+      await tester.tap(find.text('Centimeters'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextFormField, '19.1'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      final draft = results.single!.draft!;
+      expect(draft.openingWidthMm, 190.5);
+      expect(draft.openingHeightMm, 241.3);
+    });
+
+    testWidgets('an untouched opening the size of the frame stays valid in another unit', (tester) async {
+      final results = await pumpDialog(
+        tester,
+        frame: const Frame(
+          id: 4,
+          name: 'Full',
+          widthMm: 100,
+          heightMm: 100,
+          unit: LengthUnit.cm,
+          openingWidthMm: 100,
+          openingHeightMm: 100,
+        ),
+      );
+      // 100 mm shows as 3.94 in, which reads back as 100.076 mm.
+      await tester.tap(find.text('Inches'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Larger than the frame'), findsNothing);
+      expect(results.single!.draft!.openingWidthMm, 100);
+    });
+
+    testWidgets('can be cleared', (tester) async {
+      final results = await pumpDialog(
+        tester,
+        frame: const Frame(
+          id: 4,
+          name: 'Matted',
+          widthMm: 279.4,
+          heightMm: 355.6,
+          openingWidthMm: 190.5,
+          openingHeightMm: 241.3,
+        ),
+      );
+      await enterOpening(tester, '', '');
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+
+      final draft = results.single!.draft!;
+      expect(draft.openingWidthMm, isNull);
+      expect(draft.toJson(), containsPair('openingWidthMm', null));
+    });
   });
 }

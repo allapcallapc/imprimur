@@ -14,8 +14,10 @@ const fromMm = (mm: number, unit: Unit): number => round(mm / MM_PER_UNIT[unit])
  * A frame as tools show it: lengths in the frame's own unit (the one its
  * size was entered in), so "8 x 10 in" reads as 8 and 10, not 203.2/254 mm.
  * x/y are the frame's top-left corner, measured from its set's top-left
- * corner; null when the frame isn't in a set. photoAssignedAt says when
- * the frame's current photo was assigned (null: no photo).
+ * corner; null when the frame isn't in a set. openingWidth/openingHeight
+ * are the photo opening (the window the photo shows through, inside the mat
+ * if any, centred), null when not known. photoAssignedAt says when the
+ * frame's current photo was assigned (null: no photo).
  */
 export function describeFrame(frame: Frame) {
   return {
@@ -27,6 +29,8 @@ export function describeFrame(frame: Frame) {
     setId: frame.setId,
     x: frame.xMm === null ? null : fromMm(frame.xMm, frame.unit),
     y: frame.yMm === null ? null : fromMm(frame.yMm, frame.unit),
+    openingWidth: frame.openingWidthMm == null ? null : fromMm(frame.openingWidthMm, frame.unit),
+    openingHeight: frame.openingHeightMm == null ? null : fromMm(frame.openingHeightMm, frame.unit),
     photoAssignedAt: frame.photoAssignedAt ?? null,
   };
 }
@@ -141,20 +145,26 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
     {
       title: 'Add frame',
       description:
-        'Adds a picture frame with its outer size. Give setId to hang it in a set: without x/y it is placed to the ' +
-        'right of the set\'s other frames. Returns the frame with its new id.',
+        'Adds a picture frame with its outer size, and optionally its photo opening (the window the photo shows ' +
+        'through, inside the mat if any; centred, at most the outer size). Give setId to hang it in a set: without ' +
+        'x/y it is placed to the right of the set\'s other frames. Returns the frame with its new id.',
       inputSchema: {
         name: name('Dog portrait'),
         width: length('Outer width of the frame'),
         height: length('Outer height of the frame'),
-        unit: unit.describe('Unit of width, height, x and y: "in" (inches) or "cm". The frame keeps it for display.'),
+        unit: unit.describe('Unit of all lengths: "in" (inches) or "cm". The frame keeps it for display.'),
+        openingWidth: length('Width of the photo opening (give it with openingHeight)').optional(),
+        openingHeight: length('Height of the photo opening (give it with openingWidth)').optional(),
         setId: id('set to hang the frame in').optional(),
         x: position('Horizontal position').optional(),
         y: position('Vertical position').optional(),
       },
     },
-    async ({ name, width, height, unit, setId, x, y }) =>
+    async ({ name, width, height, unit, openingWidth, openingHeight, setId, x, y }) =>
       run(async () => {
+        if ((openingWidth === undefined) !== (openingHeight === undefined)) {
+          throw new Error('openingWidth and openingHeight go together.');
+        }
         const positioned = x !== undefined || y !== undefined;
         if (positioned && setId === undefined) {
           throw new Error('x/y need a setId: only frames in a set have a position.');
@@ -167,6 +177,9 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
           unit,
           setId: setId ?? null,
           ...(placed ? { xMm: toMm(x ?? 0, unit), yMm: toMm(y ?? 0, unit) } : {}),
+          ...(openingWidth !== undefined && openingHeight !== undefined
+            ? { openingWidthMm: toMm(openingWidth, unit), openingHeightMm: toMm(openingHeight, unit) }
+            : {}),
         });
         return describeFrame(frame);
       }),
@@ -177,9 +190,10 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
     {
       title: 'Update frame',
       description:
-        'Changes a frame: rename it, resize it, change its unit, move it inside its set (x/y), hang it in another ' +
-        'set (setId, placed automatically unless x/y are given) or take it out of its set (setId: null). Only the ' +
-        'fields given change. Lengths are in `unit`, or in the frame\'s current unit when `unit` is omitted.',
+        'Changes a frame: rename it, resize it, set or clear its photo opening (openingWidth + openingHeight ' +
+        'together, or both null), change its unit, move it inside its set (x/y), hang it in another set (setId, ' +
+        'placed automatically unless x/y are given) or take it out of its set (setId: null). Only the fields given ' +
+        'change. Lengths are in `unit`, or in the frame\'s current unit when `unit` is omitted.',
       inputSchema: {
         frameId: id('frame'),
         name: name('Dog portrait').optional(),
@@ -187,15 +201,20 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
         height: length('Outer height of the frame').optional(),
         unit: unit
           .optional()
-          .describe('Unit of width, height, x and y, and the unit the frame is shown in from now on.'),
+          .describe('Unit of all lengths, and the unit the frame is shown in from now on.'),
+        openingWidth: length('Width of the photo opening').nullable().optional().describe('Width of the photo opening, or null (with openingHeight) to clear it.'),
+        openingHeight: length('Height of the photo opening').nullable().optional().describe('Height of the photo opening, or null (with openingWidth) to clear it.'),
         setId: id('set to hang the frame in').nullable().optional().describe('A set id, or null to take the frame out of its set.'),
         x: position('Horizontal position').optional(),
         y: position('Vertical position').optional(),
       },
     },
-    async ({ frameId, name, width, height, unit, setId, x, y }) =>
+    async ({ frameId, name, width, height, unit, openingWidth, openingHeight, setId, x, y }) =>
       run(async () => {
-        const usesLengths = [width, height, x, y].some((v) => v !== undefined);
+        if ((openingWidth === undefined) !== (openingHeight === undefined) || (openingWidth === null) !== (openingHeight === null)) {
+          throw new Error('openingWidth and openingHeight go together: both numbers, or both null.');
+        }
+        const usesLengths = [width, height, x, y, openingWidth, openingHeight].some((v) => v !== undefined && v !== null);
         let lengthUnit: Unit = unit ?? 'in';
         if (usesLengths && unit === undefined) {
           const current = (await client.listFrames()).find((f) => f.id === frameId);
@@ -210,6 +229,8 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
         if (setId !== undefined) changes.setId = setId;
         if (x !== undefined) changes.xMm = toMm(x, lengthUnit);
         if (y !== undefined) changes.yMm = toMm(y, lengthUnit);
+        if (openingWidth !== undefined) changes.openingWidthMm = openingWidth === null ? null : toMm(openingWidth, lengthUnit);
+        if (openingHeight !== undefined) changes.openingHeightMm = openingHeight === null ? null : toMm(openingHeight, lengthUnit);
         return describeFrame(await client.updateFrame(frameId, changes));
       }),
   );

@@ -153,8 +153,10 @@ class _WallCanvasState extends State<WallCanvas> {
   }
 }
 
-/// One frame: a dark moulding around its photo, or around a white mat
-/// labelled with its name and size.
+/// One frame, to scale: a dark moulding around its photo. With a known
+/// photo opening, the photo shows only in that window, centred in a white
+/// mat; without one, it fills the frame. A frame without a photo shows its
+/// name and size (or nothing, as a preview).
 class _FrameTile extends StatelessWidget {
   const _FrameTile({
     required this.frame,
@@ -175,6 +177,7 @@ class _FrameTile extends StatelessWidget {
     // About a 2 cm moulding, never thinner than a hairline. The frame being
     // dragged is the one warm (amber) highlight.
     final border = math.max(1.5, 20 * scale);
+    final photo = loadPhoto != null && frame.hasPhoto ? FramePhoto(frame: frame, load: loadPhoto!) : null;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: Color.lerp(AppColors.offWhite, AppColors.lilac, 0.25),
@@ -190,35 +193,61 @@ class _FrameTile extends StatelessWidget {
           ),
         ],
       ),
-      child: loadPhoto != null && frame.hasPhoto
-          ? Padding(
-              // Inside the moulding (a border is painted over the child).
-              padding: EdgeInsets.all(border),
-              child: FramePhoto(frame: frame, load: loadPhoto!),
-            )
-          : showLabel
-          ? Padding(
-              // Inside the moulding: a border is painted over the child,
-              // so without this the label's ends hide under it.
-              padding: EdgeInsets.all(border + 2),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      frame.name,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    Text(
-                      context.l10n.sizeOf(frame),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
+      // Inside the moulding: the child is painted over the border, so
+      // without this it would cover the moulding.
+      child: Padding(
+        padding: EdgeInsets.all(border),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (frame.hasOpening) ...[
+              const ColoredBox(color: AppColors.offWhite), // The mat.
+              Center(
+                // Its size to scale; never more than inside the moulding,
+                // and always its own shape (the photo's crop).
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: frame.openingWidthMm! * scale,
+                    maxHeight: frame.openingHeightMm! * scale,
+                  ),
+                  child: AspectRatio(
+                    key: ValueKey('opening-${frame.id}'),
+                    aspectRatio: frame.photoAspectRatio,
+                    child: photo ??
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Color.lerp(AppColors.offWhite, AppColors.lilac, 0.5),
+                          border: Border.all(color: AppColors.navy.withValues(alpha: 0.3), width: 0.5),
+                        ),
+                      ),
+                  ),
                 ),
               ),
-            )
-          : const SizedBox.expand(),
+            ] else
+              ?photo,
+            if (photo == null && showLabel)
+              Padding(
+                padding: const EdgeInsets.all(2),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        frame.name,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        context.l10n.sizeOf(frame),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

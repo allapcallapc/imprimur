@@ -41,7 +41,8 @@ enum LengthUnit {
 
 /// One picture frame on the user's wall: its outer size, and - when it's
 /// hung in a [FrameSet] - where it sits in that set (millimetres from the
-/// set's top-left corner). It may hold a photo (see [photoAssignedAt]).
+/// set's top-left corner). It may have a photo opening (see
+/// [openingWidthMm]) and hold a photo (see [photoAssignedAt]).
 class Frame {
   const Frame({
     required this.id,
@@ -52,6 +53,8 @@ class Frame {
     this.setId,
     this.xMm,
     this.yMm,
+    this.openingWidthMm,
+    this.openingHeightMm,
     this.photoAssignedAt,
   });
 
@@ -63,6 +66,18 @@ class Frame {
   final int? setId;
   final double? xMm;
   final double? yMm;
+
+  /// The photo opening: the window the photo shows through (inside the mat,
+  /// if the frame has one), centred in the frame - what a print has to
+  /// cover. Both null when it's not known yet; at most the outer size.
+  final double? openingWidthMm;
+  final double? openingHeightMm;
+
+  bool get hasOpening => openingWidthMm != null && openingHeightMm != null;
+
+  /// The shape the photo shows in: the opening, else the whole frame.
+  double get photoAspectRatio =>
+      hasOpening ? openingWidthMm! / openingHeightMm! : widthMm / heightMm;
 
   /// When the frame's current photo was assigned (an ISO 8601 timestamp
   /// from the backend), or null when it has no photo. A new photo always
@@ -81,6 +96,8 @@ class Frame {
         setId: (json['setId'] as num?)?.toInt(),
         xMm: (json['xMm'] as num?)?.toDouble(),
         yMm: (json['yMm'] as num?)?.toDouble(),
+        openingWidthMm: (json['openingWidthMm'] as num?)?.toDouble(),
+        openingHeightMm: (json['openingHeightMm'] as num?)?.toDouble(),
         photoAssignedAt: json['photoAssignedAt'] as String?,
       );
 
@@ -93,6 +110,8 @@ class Frame {
         'setId': setId,
         'xMm': xMm,
         'yMm': yMm,
+        'openingWidthMm': openingWidthMm,
+        'openingHeightMm': openingHeightMm,
         'photoAssignedAt': photoAssignedAt,
       };
 
@@ -106,6 +125,8 @@ class Frame {
         setId: setId,
         xMm: xMm,
         yMm: yMm,
+        openingWidthMm: openingWidthMm,
+        openingHeightMm: openingHeightMm,
         photoAssignedAt: photoAssignedAt,
       );
 }
@@ -119,6 +140,8 @@ class FrameDraft {
     required this.heightMm,
     required this.unit,
     this.setId,
+    this.openingWidthMm,
+    this.openingHeightMm,
   });
 
   final String name;
@@ -127,11 +150,17 @@ class FrameDraft {
   final LengthUnit unit;
   final int? setId;
 
+  /// Both null: no opening (clears one the frame had).
+  final double? openingWidthMm;
+  final double? openingHeightMm;
+
   Map<String, dynamic> toJson() => {
         'name': name,
         'widthMm': widthMm,
         'heightMm': heightMm,
         'unit': unit.code,
         'setId': setId,
+        'openingWidthMm': openingWidthMm,
+        'openingHeightMm': openingHeightMm,
       };
 }

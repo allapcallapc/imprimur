@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
@@ -19,8 +21,8 @@ class FrameDialogResult {
 /// Largest frame side the backend accepts (see backend/src/index.ts).
 const _maxSizeMm = 3000.0;
 
-/// Creates or edits a frame: name, outer size (typed in inches or cm) and
-/// which set it hangs in. Pass [frame] to edit it (adds a Delete button),
+/// Creates or edits a frame: name, outer size (typed in inches or cm), its
+/// photo opening if known, and which set it hangs in. Pass [frame] to edit it (adds a Delete button),
 /// or [initialSetId] to pre-select a set for a new frame.
 Future<FrameDialogResult?> showFrameDialog(
   BuildContext context, {
@@ -61,21 +63,27 @@ class _FrameDialogState extends State<_FrameDialog> {
   /// an untouched field keep the exact size rather than its rounded text.
   late final _width = _LengthField(widget.frame?.widthMm, _unit, context.l10n.decimalSeparator);
   late final _height = _LengthField(widget.frame?.heightMm, _unit, context.l10n.decimalSeparator);
+  late final _openingWidth = _LengthField(widget.frame?.openingWidthMm, _unit, context.l10n.decimalSeparator);
+  late final _openingHeight = _LengthField(widget.frame?.openingHeightMm, _unit, context.l10n.decimalSeparator);
+
+  List<_LengthField> get _lengths => [_width, _height, _openingWidth, _openingHeight];
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     // The language can change while the dialog is open.
     final separator = context.l10n.decimalSeparator;
-    _width.useDecimalSeparator(separator, _unit);
-    _height.useDecimalSeparator(separator, _unit);
+    for (final field in _lengths) {
+      field.useDecimalSeparator(separator, _unit);
+    }
   }
 
   @override
   void dispose() {
     _name.dispose();
-    _width.dispose();
-    _height.dispose();
+    for (final field in _lengths) {
+      field.dispose();
+    }
     super.dispose();
   }
 
@@ -89,25 +97,53 @@ class _FrameDialogState extends State<_FrameDialog> {
     return null;
   }
 
+  /// Whether the opening was left out (both sides empty).
+  bool get _noOpening =>
+      _openingWidth.controller.text.trim().isEmpty && _openingHeight.controller.text.trim().isEmpty;
+
+  /// An opening side: optional, but both or neither, and at most the
+  /// frame's side ([outer]).
+  String? _validateOpening(_LengthField opening, _LengthField outer) {
+    if (_noOpening) return null;
+    final l10n = context.l10n;
+    final text = opening.controller.text;
+    if (text.trim().isEmpty) return l10n.openingBothSides;
+    final error = _validateLength(text);
+    if (error != null) return error;
+    // Exact sizes when untouched, so a shown (rounded) size never looks
+    // larger than the frame it was.
+    final openingMm = opening.mm(_unit)!;
+    final outerMm = outer.mm(_unit);
+    // A hair over (rounding of a shown size) still counts as the whole frame.
+    if (outerMm != null && openingMm > outerMm + 0.01) return l10n.openingTooLarge;
+    return null;
+  }
+
   void _changeUnit(LengthUnit unit) {
     setState(() {
-      _width.convert(from: _unit, to: unit);
-      _height.convert(from: _unit, to: unit);
+      for (final field in _lengths) {
+        field.convert(from: _unit, to: unit);
+      }
       _unit = unit;
     });
   }
 
   void _save() {
     if (!_formKey.currentState!.validate()) return;
+    final widthMm = _width.mm(_unit)!;
+    final heightMm = _height.mm(_unit)!;
     Navigator.pop(
       context,
       FrameDialogResult.saved(
         FrameDraft(
           name: _name.text.trim(),
-          widthMm: _width.mm(_unit)!,
-          heightMm: _height.mm(_unit)!,
+          widthMm: widthMm,
+          heightMm: heightMm,
           unit: _unit,
           setId: _setId,
+          // Never a hair over the frame (see _validateOpening).
+          openingWidthMm: _noOpening ? null : math.min(_openingWidth.mm(_unit)!, widthMm),
+          openingHeightMm: _noOpening ? null : math.min(_openingHeight.mm(_unit)!, heightMm),
         ),
       ),
     );
@@ -163,9 +199,9 @@ class _FrameDialogState extends State<_FrameDialog> {
                       validator: _validateLength,
                     ),
                   ),
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(8, 16, 8, 0),
-                    child: Text('×'),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 16, 8, 0),
+                    child: Text(l10n.sizeSeparator),
                   ),
                   Expanded(
                     child: TextFormField(
@@ -178,6 +214,43 @@ class _FrameDialogState extends State<_FrameDialog> {
                         suffixText: l10n.unitLabel(_unit),
                       ),
                       validator: _validateLength,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text(l10n.photoOpening),
+              const SizedBox(height: 4),
+              Text(l10n.photoOpeningHint, style: Theme.of(context).textTheme.bodySmall),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      key: const ValueKey('frame-opening-width'),
+                      controller: _openingWidth.controller,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: l10n.widthLabel,
+                        suffixText: l10n.unitLabel(_unit),
+                      ),
+                      validator: (_) => _validateOpening(_openingWidth, _width),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 16, 8, 0),
+                    child: Text(l10n.sizeSeparator),
+                  ),
+                  Expanded(
+                    child: TextFormField(
+                      key: const ValueKey('frame-opening-height'),
+                      controller: _openingHeight.controller,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: l10n.heightLabel,
+                        suffixText: l10n.unitLabel(_unit),
+                      ),
+                      validator: (_) => _validateOpening(_openingHeight, _height),
                     ),
                   ),
                 ],

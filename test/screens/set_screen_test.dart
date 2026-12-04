@@ -186,6 +186,54 @@ void main() {
     expect(find.text('Dog'), findsOneWidget);
   });
 
+  testWidgets('draws a photo only in its frame\'s opening, centred in the mat', (tester) async {
+    final backend = backendWithFrames();
+    backend.frames.first
+      ..['widthMm'] = 279.4
+      ..['heightMm'] = 355.6
+      ..['openingWidthMm'] = 190.5
+      ..['openingHeightMm'] = 241.3
+      ..['photoAssignedAt'] = '2026-12-01T10:00:00.000Z';
+    backend.photos[2] = onePixelPng;
+    await pumpSet(tester, backend);
+
+    final frame = tester.getRect(find.byKey(const ValueKey('frame-2')));
+    final opening = tester.getRect(find.byKey(const ValueKey('opening-2')));
+    // To scale, and centred.
+    expect(opening.width / frame.width, closeTo(190.5 / 279.4, 0.01));
+    expect(opening.height / frame.height, closeTo(241.3 / 355.6, 0.01));
+    expect(opening.center.dx, closeTo(frame.center.dx, 0.5));
+    expect(opening.center.dy, closeTo(frame.center.dy, 0.5));
+    // The photo fills the opening, not the frame.
+    expect(tester.getRect(find.byKey(const ValueKey('photo-2'))), opening);
+  });
+
+  testWidgets('an opening as large as the frame keeps its shape inside the moulding', (tester) async {
+    final backend = backendWithFrames();
+    backend.frames.first
+      ..['widthMm'] = 100.0
+      ..['heightMm'] = 300.0
+      ..['openingWidthMm'] = 100.0
+      ..['openingHeightMm'] = 300.0;
+    await pumpSet(tester, backend);
+
+    final opening = tester.getSize(find.byKey(const ValueKey('opening-2')));
+    expect(opening.width / opening.height, closeTo(1 / 3, 0.01));
+  });
+
+  testWidgets('shows a frame\'s opening, empty, before it has a photo', (tester) async {
+    final backend = backendWithFrames();
+    backend.frames.first
+      ..['openingWidthMm'] = 127.0
+      ..['openingHeightMm'] = 177.8;
+    await pumpSet(tester, backend);
+
+    expect(find.byKey(const ValueKey('opening-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('opening-3')), findsNothing);
+    expect(find.text('Couple'), findsOneWidget);
+    expect(find.text('8 × 10 in · opening 5 × 7 in'), findsOneWidget);
+  });
+
   testWidgets('renames the set', (tester) async {
     final backend = backendWithFrames();
     await pumpSet(tester, backend);

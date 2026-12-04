@@ -16,7 +16,7 @@ const AUTO_PLACE_GAP_MM = 50;
 const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
 
 const FRAME_COLUMNS =
-  "id, name, width_mm, height_mm, unit, set_id, x_mm, y_mm, photo_key, photo_content_type, photo_assigned_at";
+  "id, name, width_mm, height_mm, unit, set_id, x_mm, y_mm, opening_width_mm, opening_height_mm, photo_key, photo_content_type, photo_assigned_at";
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -95,6 +95,44 @@ function parsePosition(value: unknown, field: string): number {
   return value;
 }
 
+type Opening = { widthMm: number; heightMm: number } | null;
+
+/** The photo opening in [body] (openingWidthMm/openingHeightMm, given
+ * together: numbers, or both null to clear it), else [current]. It must fit
+ * inside the frame's outer size. */
+function parseOpening(
+  body: Record<string, unknown>,
+  current: Opening,
+  outer: { widthMm: number; heightMm: number },
+): Opening {
+  let opening = current;
+  const width = body.openingWidthMm;
+  const height = body.openingHeightMm;
+  if (width !== undefined || height !== undefined) {
+    if (width === null && height === null) {
+      opening = null;
+    } else if (width === undefined || height === undefined || width === null || height === null) {
+      throw new BadRequest("openingWidthMm and openingHeightMm go together: both numbers, or both null.");
+    } else {
+      opening = {
+        widthMm: parseSize(width, "openingWidthMm"),
+        heightMm: parseSize(height, "openingHeightMm"),
+      };
+    }
+  }
+  if (!opening) return null;
+  // A hair over (lengths converted from another unit, or rounded) is the
+  // whole frame, stored as exactly its size.
+  const tolerance = 0.01;
+  if (opening.widthMm > outer.widthMm + tolerance || opening.heightMm > outer.heightMm + tolerance) {
+    throw new BadRequest("The photo opening must fit inside the frame.", "opening_too_large");
+  }
+  return {
+    widthMm: Math.min(opening.widthMm, outer.widthMm),
+    heightMm: Math.min(opening.heightMm, outer.heightMm),
+  };
+}
+
 function parseUnit(value: unknown): Unit {
   if (value === "in" || value === "cm") return value;
   throw new BadRequest('unit must be "in" or "cm".');
@@ -141,6 +179,8 @@ function toFrame(row: FrameRow): Frame {
     setId: row.set_id,
     xMm: row.x_mm,
     yMm: row.y_mm,
+    openingWidthMm: row.opening_width_mm,
+    openingHeightMm: row.opening_height_mm,
     photoAssignedAt: row.photo_assigned_at,
   };
 }
@@ -280,6 +320,7 @@ app.post("/frames", async (c) => {
   const widthMm = parseSize(body.widthMm, "widthMm");
   const heightMm = parseSize(body.heightMm, "heightMm");
   const unit = body.unit === undefined ? "in" : parseUnit(body.unit);
+  const opening = parseOpening(body, null, { widthMm, heightMm });
   const setId = body.setId === undefined ? null : await parseSetId(db, body.setId);
 
   if (setId === null && (body.xMm !== undefined || body.yMm !== undefined)) {
@@ -299,15 +340,18 @@ app.post("/frames", async (c) => {
 
   const row = await db
     .prepare(
-      `insert into frames (name, width_mm, height_mm, unit, set_id, x_mm, y_mm)
-       values (?, ?, ?, ?, ?, ?, ?) returning ${FRAME_COLUMNS}`,
+      `insert into frames (name, width_mm, height_mm, unit, set_id, x_mm, y_mm,
+         opening_width_mm, opening_height_mm)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?) returning ${FRAME_COLUMNS}`,
     )
-    .bind(name, widthMm, heightMm, unit, setId, xMm, yMm)
+    .bind(name, widthMm, heightMm, unit, setId, xMm, yMm, opening?.widthMm ?? null, opening?.heightMm ?? null)
     .first<FrameRow>();
   return c.json(toFrame(row!), 201);
 });
 
-// Partial update: any of name, widthMm, heightMm, unit, setId, xMm, yMm.
+// Partial update: any of name, widthMm, heightMm, unit, setId, xMm, yMm,
+// and the opening (openingWidthMm + openingHeightMm together). A smaller
+// outer size must still hold the opening.
 // Moving a frame to another set without giving a position places it to the
 // right of that set's frames; unassigning it (setId: null) clears its
 // position.
@@ -325,6 +369,11 @@ app.patch("/frames/:id", async (c) => {
   const heightMm =
     body.heightMm === undefined ? current.height_mm : parseSize(body.heightMm, "heightMm");
   const unit = body.unit === undefined ? current.unit : parseUnit(body.unit);
+  const currentOpening =
+    current.opening_width_mm !== null && current.opening_height_mm !== null
+      ? { widthMm: current.opening_width_mm, heightMm: current.opening_height_mm }
+      : null;
+  const opening = parseOpening(body, currentOpening, { widthMm, heightMm });
   const setId =
     body.setId === undefined ? current.set_id : await parseSetId(db, body.setId);
 
@@ -346,12 +395,25 @@ app.patch("/frames/:id", async (c) => {
   const row = await db
     .prepare(
       `update frames set name = ?, width_mm = ?, height_mm = ?, unit = ?,
-         set_id = ?, x_mm = ?, y_mm = ?
-       where id = ? returning ${FRAME_COLUMNS}`,
+         set_id = ?, x_mm = ?, y_mm = ?, opening_width_mm = ?, opening_height_mm = ?
+       where id = ?
+         -- Only if the size and opening checked above are still the
+         -- frame's: another edit meanwhile could make them not fit.
+         and width_mm = ? and height_mm = ?
+         and opening_width_mm is ? and opening_height_mm is ?
+       returning ${FRAME_COLUMNS}`,
     )
-    .bind(name, widthMm, heightMm, unit, setId, xMm, yMm, id)
+    .bind(
+      name, widthMm, heightMm, unit, setId, xMm, yMm,
+      opening?.widthMm ?? null, opening?.heightMm ?? null, id,
+      current.width_mm, current.height_mm, current.opening_width_mm, current.opening_height_mm,
+    )
     .first<FrameRow>();
-  if (!row) return c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
+  if (!row) {
+    return (await findFrame(db, id))
+      ? c.json({ error: "The frame changed meanwhile. Try again.", code: "frame_changed" }, 409)
+      : c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
+  }
   return c.json(toFrame(row));
 });
 
