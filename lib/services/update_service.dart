@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -60,7 +61,21 @@ class UpdateInfo {
 /// app is distributed as a GitHub Release APK rather than through the
 /// Play Store (see release-apk.yml).
 class UpdateService {
-  UpdateService({http.Client? httpClient}) : _httpClient = httpClient ?? http.Client();
+  UpdateService({
+    http.Client? httpClient,
+    Future<Directory> Function()? downloadDirectory,
+    this.stallTimeout = const Duration(seconds: 30),
+  })  : _httpClient = httpClient ?? http.Client(),
+        _downloadDirectory = downloadDirectory ?? getTemporaryDirectory;
+
+  /// How long [downloadAndInstall] waits for the download to start or to
+  /// send more before giving up - a dropped connection can otherwise hang
+  /// it (and the progress dialog that can't be closed meanwhile) for good.
+  final Duration stallTimeout;
+
+  /// Where the APK is downloaded (in an apk_updates folder): the app's
+  /// cache, a temporary folder in tests.
+  final Future<Directory> Function() _downloadDirectory;
 
   static const _channel = MethodChannel('com.imprimur/updates');
   static const _repo = 'allapcallapc/imprimur';
@@ -151,35 +166,74 @@ class UpdateService {
   /// Downloads [update]'s APK to the app's cache dir and hands it to the
   /// system package installer. [onProgress] reports 0.0-1.0 when the server
   /// provides a content length (GitHub Releases always does).
+  ///
+  /// Throws if the download fails, or stalls for [stallTimeout] (a
+  /// [TimeoutException]); nothing is installed then, and no APK is left
+  /// behind.
   Future<void> downloadAndInstall(
     UpdateInfo update, {
     void Function(double progress)? onProgress,
   }) async {
-    final cacheDir = await getTemporaryDirectory();
+    final file = await downloadApk(update, onProgress: onProgress);
+    await _channel.invokeMethod('installApk', {'filePath': file.path});
+  }
+
+  /// The download half of [downloadAndInstall]: the APK file.
+  @visibleForTesting
+  Future<File> downloadApk(
+    UpdateInfo update, {
+    void Function(double progress)? onProgress,
+  }) async {
+    final cacheDir = await _downloadDirectory();
     final apkDir = Directory('${cacheDir.path}/apk_updates');
     if (!await apkDir.exists()) {
       await apkDir.create(recursive: true);
     }
     final file = File('${apkDir.path}/imprimur-update.apk');
+    // An earlier download's APK: not kept, whether or not this one works.
+    if (await file.exists()) await file.delete();
 
     final request = http.Request('GET', Uri.parse(update.downloadUrl));
-    final streamedResponse = await _httpClient.send(request);
+    final sending = _httpClient.send(request);
+    final http.StreamedResponse streamedResponse;
+    try {
+      streamedResponse = await sending.timeout(stallTimeout);
+    } on TimeoutException {
+      // If it answers after all, close that connection rather than leave
+      // it open unread.
+      unawaited(sending.then(_discard, onError: (_) {}));
+      rethrow;
+    }
+    if (streamedResponse.statusCode != 200) {
+      // Not the APK (e.g. an error page): don't hand it to the installer,
+      // nor wait for the rest of it.
+      _discard(streamedResponse);
+      throw http.ClientException('Download failed (HTTP ${streamedResponse.statusCode})', request.url);
+    }
     final total = streamedResponse.contentLength ?? 0;
     var received = 0;
 
     final sink = file.openWrite();
     try {
-      await streamedResponse.stream.map((chunk) {
+      // A gap of [stallTimeout] between chunks fails the download, which
+      // also cancels it (closing the connection).
+      await streamedResponse.stream.timeout(stallTimeout).map((chunk) {
         received += chunk.length;
         if (total > 0) onProgress?.call(received / total);
         return chunk;
       }).pipe(sink);
-    } finally {
-      await sink.close();
+    } catch (_) {
+      await sink.close().catchError((_) {});
+      if (await file.exists()) await file.delete();
+      rethrow;
     }
-
-    await _channel.invokeMethod('installApk', {'filePath': file.path});
+    await sink.close();
+    return file;
   }
+
+  /// Stops reading [response], closing its connection.
+  static void _discard(http.StreamedResponse response) =>
+      unawaited(response.stream.listen(null, onError: (_) {}).cancel());
 
   Future<bool> isInstallPermissionGranted() async {
     if (!isSupported) return true;

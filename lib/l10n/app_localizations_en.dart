@@ -273,6 +273,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get updateAlreadyInProgress => 'An update is already in progress.';
+
+  @override
   String get updateAvailable => 'Update available';
 
   @override

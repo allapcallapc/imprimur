@@ -65,6 +65,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _checkForUpdates() async {
+    // A second tap before the spinner shows.
+    if (_checkingForUpdate) return;
     setState(() {
       _checkingForUpdate = true;
       _updateStatus = null;
@@ -87,7 +89,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       }
     }
     if (update != null && mounted) {
-      await showUpdateAvailableDialog(context, _updateService, update);
+      final shown = await showUpdateAvailableDialog(context, _updateService, update);
+      // Another one is already being offered or downloaded.
+      if (!shown && mounted) setState(() => _updateStatus = (l10n) => l10n.updateAlreadyInProgress);
     }
   }
 
