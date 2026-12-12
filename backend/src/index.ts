@@ -95,6 +95,10 @@ function parsePosition(value: unknown, field: string): number {
   return value;
 }
 
+/** How far over the frame's size an opening may be typed and still count
+ * as the whole frame (see parseOpening). Same as the app's dialog. */
+const OPENING_TOLERANCE_MM = 0.2;
+
 type Opening = { widthMm: number; heightMm: number } | null;
 
 /** The photo opening in [body] (openingWidthMm/openingHeightMm, given
@@ -121,9 +125,10 @@ function parseOpening(
     }
   }
   if (!opening) return null;
-  // A hair over (lengths converted from another unit, or rounded) is the
-  // whole frame, stored as exactly its size.
-  const tolerance = 0.01;
+  // A hair over is the whole frame, stored as exactly its size: lengths are
+  // shown rounded to 2 decimals, up to 0.005 in (0.127 mm) off, so an
+  // opening typed as the size shown can be that much larger.
+  const tolerance = OPENING_TOLERANCE_MM;
   if (opening.widthMm > outer.widthMm + tolerance || opening.heightMm > outer.heightMm + tolerance) {
     throw new BadRequest("The photo opening must fit inside the frame.", "opening_too_large");
   }
@@ -392,25 +397,47 @@ app.patch("/frames/:id", async (c) => {
     }
   }
 
+  // Write only what the request gives, so a move or rename never puts back
+  // a size another edit changed meanwhile.
+  const columns: string[] = [];
+  const values: unknown[] = [];
+  const write = (column: string, value: unknown) => {
+    columns.push(`${column} = ?`);
+    values.push(value);
+  };
+  if (body.name !== undefined) write("name", name);
+  if (body.unit !== undefined) write("unit", unit);
+  if (body.setId !== undefined || body.xMm !== undefined || body.yMm !== undefined) {
+    write("set_id", setId);
+    write("x_mm", xMm);
+    write("y_mm", yMm);
+  }
+  const sizeGiven =
+    body.widthMm !== undefined || body.heightMm !== undefined ||
+    body.openingWidthMm !== undefined || body.openingHeightMm !== undefined;
+  let guard = "";
+  if (sizeGiven) {
+    write("width_mm", widthMm);
+    write("height_mm", heightMm);
+    write("opening_width_mm", opening?.widthMm ?? null);
+    write("opening_height_mm", opening?.heightMm ?? null);
+    // Only if the size and opening checked above are still the frame's:
+    // another edit meanwhile could make them not fit.
+    guard = " and width_mm = ? and height_mm = ? and opening_width_mm is ? and opening_height_mm is ?";
+  }
+  if (columns.length === 0) return c.json(toFrame(current));
+
   const row = await db
-    .prepare(
-      `update frames set name = ?, width_mm = ?, height_mm = ?, unit = ?,
-         set_id = ?, x_mm = ?, y_mm = ?, opening_width_mm = ?, opening_height_mm = ?
-       where id = ?
-         -- Only if the size and opening checked above are still the
-         -- frame's: another edit meanwhile could make them not fit.
-         and width_mm = ? and height_mm = ?
-         and opening_width_mm is ? and opening_height_mm is ?
-       returning ${FRAME_COLUMNS}`,
-    )
+    .prepare(`update frames set ${columns.join(", ")} where id = ?${guard} returning ${FRAME_COLUMNS}`)
     .bind(
-      name, widthMm, heightMm, unit, setId, xMm, yMm,
-      opening?.widthMm ?? null, opening?.heightMm ?? null, id,
-      current.width_mm, current.height_mm, current.opening_width_mm, current.opening_height_mm,
+      ...values, id,
+      ...(sizeGiven
+        ? [current.width_mm, current.height_mm, current.opening_width_mm, current.opening_height_mm]
+        : []),
     )
     .first<FrameRow>();
   if (!row) {
-    return (await findFrame(db, id))
+    return sizeGiven && (await findFrame(db, id))
       ? c.json({ error: "The frame changed meanwhile. Try again.", code: "frame_changed" }, 409)
       : c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
   }

@@ -221,7 +221,7 @@ void main() {
     expect(opening.width / opening.height, closeTo(1 / 3, 0.01));
   });
 
-  testWidgets('shows a frame\'s opening, empty, before it has a photo', (tester) async {
+  testWidgets('shows a frame\'s opening, empty, before it has a photo, labelled with its outer size', (tester) async {
     final backend = backendWithFrames();
     backend.frames.first
       ..['openingWidthMm'] = 127.0
@@ -231,7 +231,9 @@ void main() {
     expect(find.byKey(const ValueKey('opening-2')), findsOneWidget);
     expect(find.byKey(const ValueKey('opening-3')), findsNothing);
     expect(find.text('Couple'), findsOneWidget);
-    expect(find.text('8 × 10 in · opening 5 × 7 in'), findsOneWidget);
+    // The outer size alone, so the label isn't shrunk to fit the opening.
+    expect(find.text('8 × 10 in'), findsOneWidget);
+    expect(find.textContaining('opening'), findsNothing);
   });
 
   testWidgets('renames the set', (tester) async {

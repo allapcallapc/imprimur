@@ -33,10 +33,13 @@ extension AppLocalizationsHelpers on AppLocalizations {
   /// [frame]'s outer size in its unit, e.g. "8 × 10 in" / "8 × 10 po",
   /// then its photo opening when known: "11 × 14 in · opening 8 × 10 in".
   String sizeOf(Frame frame) {
-    final outer = _size(frame.unit, frame.widthMm, frame.heightMm);
+    final outer = outerSizeOf(frame);
     if (!frame.hasOpening) return outer;
     return sizeWithOpening(outer, _size(frame.unit, frame.openingWidthMm!, frame.openingHeightMm!));
   }
+
+  /// [frame]'s outer size alone, e.g. "8 × 10 in" (the wall's labels).
+  String outerSizeOf(Frame frame) => _size(frame.unit, frame.widthMm, frame.heightMm);
 
   String _size(LengthUnit unit, double widthMm, double heightMm) =>
       frameSize(lengthNumber(unit, widthMm), lengthNumber(unit, heightMm), unitLabel(unit));

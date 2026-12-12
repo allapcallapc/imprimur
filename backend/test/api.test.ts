@@ -459,6 +459,28 @@ describe("photo openings", () => {
     const res = await api("PATCH", `/frames/${frame.id}`, { openingWidthMm: 8.38 * 10, openingHeightMm: 100.005 });
     expect(res.status).toBe(200);
     expect(await json(res)).toMatchObject({ openingWidthMm: 83.8, openingHeightMm: 100 });
+    // 255 mm is shown as 10.04 in; typed back, that is 255.016 mm.
+    const shown = await createFrame({ name: "Shown", widthMm: 255, heightMm: 100 });
+    const typed = await api("PATCH", `/frames/${shown.id}`, { openingWidthMm: 10.04 * 25.4, openingHeightMm: 100 });
+    expect(typed.status).toBe(200);
+    expect(await json(typed)).toMatchObject({ openingWidthMm: 255 });
+    // More than rounding is still too large.
+    const over = await api("PATCH", `/frames/${shown.id}`, { openingWidthMm: 255.3, openingHeightMm: 100 });
+    expect(over.status).toBe(400);
+  });
+
+  test("a move or rename leaves the size and opening as they are", async () => {
+    const set = await json<{ id: number }>(await api("POST", "/sets", { name: "Wall" }));
+    const frame = await createFrame({ name: "Kept", widthMm: 200, heightMm: 250, openingWidthMm: 150, openingHeightMm: 200 });
+    const moved = await api("PATCH", `/frames/${frame.id}`, { setId: set.id, xMm: 10, yMm: 20 });
+    expect(moved.status).toBe(200);
+    const renamed = await api("PATCH", `/frames/${frame.id}`, { name: "Renamed" });
+    expect(await json(renamed)).toMatchObject({
+      name: "Renamed", setId: set.id, xMm: 10, yMm: 20,
+      widthMm: 200, heightMm: 250, openingWidthMm: 150, openingHeightMm: 200,
+    });
+    const empty = await api("PATCH", `/frames/${frame.id}`, {});
+    expect(await json(empty)).toMatchObject({ name: "Renamed", openingWidthMm: 150 });
   });
 
   test("width and height of the opening go together", async () => {

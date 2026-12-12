@@ -238,7 +238,7 @@ class _FrameTile extends StatelessWidget {
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                       Text(
-                        context.l10n.sizeOf(frame),
+                        context.l10n.outerSizeOf(frame),
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ],

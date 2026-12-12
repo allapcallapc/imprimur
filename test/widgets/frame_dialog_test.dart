@@ -283,6 +283,22 @@ void main() {
       expect(results.single!.draft!.openingWidthMm, 100);
     });
 
+    testWidgets('typed as the frame\'s shown (rounded) size is the whole frame', (tester) async {
+      final results = await pumpDialog(
+        tester,
+        frame: const Frame(id: 4, name: 'Shown', widthMm: 100, heightMm: 100, unit: LengthUnit.cm),
+      );
+      await tester.tap(find.text('Inches'));
+      await tester.pumpAndSettle();
+      // The frame now reads 3.94 in (100.076 mm); typing that is not larger.
+      await enterOpening(tester, '3.94', '3.94');
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Larger than the frame'), findsNothing);
+      expect(results.single!.draft!.openingWidthMm, 100);
+    });
+
     testWidgets('can be cleared', (tester) async {
       final results = await pumpDialog(
         tester,

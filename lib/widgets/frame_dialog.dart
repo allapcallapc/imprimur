@@ -114,8 +114,9 @@ class _FrameDialogState extends State<_FrameDialog> {
     // larger than the frame it was.
     final openingMm = opening.mm(_unit)!;
     final outerMm = outer.mm(_unit);
-    // A hair over (rounding of a shown size) still counts as the whole frame.
-    if (outerMm != null && openingMm > outerMm + 0.01) return l10n.openingTooLarge;
+    // A hair over still counts as the whole frame: sizes are shown rounded
+    // to 2 decimals, up to 0.005 in (0.127 mm) off. Same as the backend.
+    if (outerMm != null && openingMm > outerMm + openingToleranceMm) return l10n.openingTooLarge;
     return null;
   }
 

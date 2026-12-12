@@ -43,6 +43,11 @@ enum LengthUnit {
 /// hung in a [FrameSet] - where it sits in that set (millimetres from the
 /// set's top-left corner). It may have a photo opening (see
 /// [openingWidthMm]) and hold a photo (see [photoAssignedAt]).
+/// How far over the frame's size a photo opening may be typed and still
+/// count as the whole frame: sizes are shown rounded to 2 decimals, up to
+/// 0.005 in (0.127 mm) off. The backend allows the same.
+const openingToleranceMm = 0.2;
+
 class Frame {
   const Frame({
     required this.id,
