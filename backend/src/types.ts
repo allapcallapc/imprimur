@@ -10,6 +10,8 @@ export interface FrameRow {
   set_id: number | null;
   x_mm: number | null;
   y_mm: number | null;
+  opening_width_mm: number | null;
+  opening_height_mm: number | null;
   photo_key: string | null;
   photo_content_type: string | null;
   photo_assigned_at: string | null;
@@ -25,6 +27,11 @@ export interface Frame {
   setId: number | null;
   xMm: number | null;
   yMm: number | null;
+  /** The photo opening - the window the photo shows through, inside the
+   * mat if there is one, centred in the frame - or both null when it's not
+   * known yet. At most the frame's outer size. */
+  openingWidthMm: number | null;
+  openingHeightMm: number | null;
   /** When the frame's current photo was assigned (ISO 8601, UTC), or null
    * when it has none. Changes with every new photo, so clients can use it
    * to tell whether a photo they already downloaded is still current. The

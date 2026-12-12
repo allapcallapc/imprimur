@@ -48,6 +48,8 @@ interface FrameJson {
   setId: number | null;
   xMm: number | null;
   yMm: number | null;
+  openingWidthMm: number | null;
+  openingHeightMm: number | null;
   photoAssignedAt: string | null;
 }
 
@@ -398,6 +400,102 @@ async function getPhoto(frameId: number): Promise<Response> {
     headers: { Authorization: `Bearer ${PASSPHRASE}` },
   });
 }
+
+describe("photo openings", () => {
+  test("a frame has no opening until one is given", async () => {
+    const frame = await createFrame({ name: "No opening" });
+    expect(frame).toMatchObject({ openingWidthMm: null, openingHeightMm: null });
+  });
+
+  test("stores an opening, keeps it through other edits, and clears it", async () => {
+    const frame = await createFrame({ name: "Matted", openingWidthMm: 127, openingHeightMm: 177.8 });
+    expect(frame).toMatchObject({ openingWidthMm: 127, openingHeightMm: 177.8 });
+
+    const renamed = await json<FrameJson>(await api("PATCH", `/frames/${frame.id}`, { name: "Renamed" }));
+    expect(renamed).toMatchObject({ openingWidthMm: 127, openingHeightMm: 177.8 });
+
+    const changed = await json<FrameJson>(
+      await api("PATCH", `/frames/${frame.id}`, { openingWidthMm: 100, openingHeightMm: 150 }),
+    );
+    expect(changed).toMatchObject({ openingWidthMm: 100, openingHeightMm: 150 });
+
+    const cleared = await json<FrameJson>(
+      await api("PATCH", `/frames/${frame.id}`, { openingWidthMm: null, openingHeightMm: null }),
+    );
+    expect(cleared).toMatchObject({ openingWidthMm: null, openingHeightMm: null });
+  });
+
+  test("the opening can be the whole frame, not larger", async () => {
+    const full = await createFrame({ name: "Full", openingWidthMm: 203.2, openingHeightMm: 254 });
+    expect(full.openingWidthMm).toBe(203.2);
+
+    const res = await api("POST", "/frames", {
+      name: "Too big",
+      widthMm: 200,
+      heightMm: 250,
+      openingWidthMm: 201,
+      openingHeightMm: 100,
+    });
+    expect(res.status).toBe(400);
+    expect(await json(res)).toMatchObject({ code: "opening_too_large" });
+  });
+
+  test("a smaller outer size must still hold the opening", async () => {
+    const frame = await createFrame({ name: "Shrunk", openingWidthMm: 150, openingHeightMm: 200 });
+    const res = await api("PATCH", `/frames/${frame.id}`, { widthMm: 140 });
+    expect(res.status).toBe(400);
+    expect(await json(res)).toMatchObject({ code: "opening_too_large" });
+    // Shrinking both together works.
+    const both = await api("PATCH", `/frames/${frame.id}`, {
+      widthMm: 140,
+      openingWidthMm: 120,
+      openingHeightMm: 200,
+    });
+    expect(both.status).toBe(200);
+  });
+
+  test("an opening a hair over the frame (rounding) is the whole frame", async () => {
+    const frame = await createFrame({ name: "Rounded", widthMm: 83.8, heightMm: 100 });
+    const res = await api("PATCH", `/frames/${frame.id}`, { openingWidthMm: 8.38 * 10, openingHeightMm: 100.005 });
+    expect(res.status).toBe(200);
+    expect(await json(res)).toMatchObject({ openingWidthMm: 83.8, openingHeightMm: 100 });
+    // 255 mm is shown as 10.04 in; typed back, that is 255.016 mm.
+    const shown = await createFrame({ name: "Shown", widthMm: 255, heightMm: 100 });
+    const typed = await api("PATCH", `/frames/${shown.id}`, { openingWidthMm: 10.04 * 25.4, openingHeightMm: 100 });
+    expect(typed.status).toBe(200);
+    expect(await json(typed)).toMatchObject({ openingWidthMm: 255 });
+    // More than rounding is still too large.
+    const over = await api("PATCH", `/frames/${shown.id}`, { openingWidthMm: 255.3, openingHeightMm: 100 });
+    expect(over.status).toBe(400);
+  });
+
+  test("a move or rename leaves the size and opening as they are", async () => {
+    const set = await json<{ id: number }>(await api("POST", "/sets", { name: "Wall" }));
+    const frame = await createFrame({ name: "Kept", widthMm: 200, heightMm: 250, openingWidthMm: 150, openingHeightMm: 200 });
+    const moved = await api("PATCH", `/frames/${frame.id}`, { setId: set.id, xMm: 10, yMm: 20 });
+    expect(moved.status).toBe(200);
+    const renamed = await api("PATCH", `/frames/${frame.id}`, { name: "Renamed" });
+    expect(await json(renamed)).toMatchObject({
+      name: "Renamed", setId: set.id, xMm: 10, yMm: 20,
+      widthMm: 200, heightMm: 250, openingWidthMm: 150, openingHeightMm: 200,
+    });
+    const empty = await api("PATCH", `/frames/${frame.id}`, {});
+    expect(await json(empty)).toMatchObject({ name: "Renamed", openingWidthMm: 150 });
+  });
+
+  test("width and height of the opening go together", async () => {
+    const invalid = [
+      { openingWidthMm: 100 },
+      { openingWidthMm: 100, openingHeightMm: null },
+      { openingWidthMm: 0, openingHeightMm: 100 },
+      { openingWidthMm: "100", openingHeightMm: 100 },
+    ];
+    for (const opening of invalid) {
+      const res = await api("POST", "/frames", { name: "Bad", widthMm: 200, heightMm: 250, ...opening });
+      expect(res.status, JSON.stringify(opening)).toBe(400);
+    }
+  });
+});
 
 describe("photos", () => {
   test("a new frame has no photo", async () => {

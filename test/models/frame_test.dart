@@ -43,6 +43,8 @@ void main() {
         'setId': 2,
         'xMm': 10.0,
         'yMm': 20.5,
+        'openingWidthMm': 200.0,
+        'openingHeightMm': 300.0,
         'photoAssignedAt': '2026-12-02T10:00:00.000Z',
       };
       final frame = Frame.fromJson(json);
@@ -53,6 +55,8 @@ void main() {
       expect(frame.widthMm, 300);
       expect(frame.heightMm, 400);
       expect(frame.hasPhoto, isTrue);
+      expect(frame.hasOpening, isTrue);
+      expect(frame.photoAspectRatio, closeTo(2 / 3, 1e-9));
       expect(frame.toJson(), json);
     });
 
@@ -107,7 +111,24 @@ void main() {
       'heightMm': 254.0,
       'unit': 'in',
       'setId': 2,
+      'openingWidthMm': null,
+      'openingHeightMm': null,
     });
+    const matted = FrameDraft(
+      name: 'Matted',
+      widthMm: 279.4,
+      heightMm: 355.6,
+      unit: LengthUnit.inch,
+      openingWidthMm: 203.2,
+      openingHeightMm: 254,
+    );
+    expect(matted.toJson(), containsPair('openingWidthMm', 203.2));
+  });
+
+  test('a frame without an opening shows its photo in the whole frame', () {
+    const frame = Frame(id: 1, name: 'x', widthMm: 200, heightMm: 400);
+    expect(frame.hasOpening, isFalse);
+    expect(frame.photoAspectRatio, 0.5);
   });
 
   test('FrameSet fromJson/toJson round-trip', () {

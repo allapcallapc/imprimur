@@ -190,6 +190,27 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get sizeSeparator => '×';
+
+  @override
+  String get photoOpening => 'Photo opening (optional)';
+
+  @override
+  String get photoOpeningHint =>
+      'The window the photo shows through, inside the mat if there is one. Leave empty if you don\'t know it yet.';
+
+  @override
+  String get openingBothSides => 'Enter both sides, or neither';
+
+  @override
+  String get openingTooLarge => 'Larger than the frame';
+
+  @override
+  String sizeWithOpening(String size, String opening) {
+    return '$size · opening $opening';
+  }
+
+  @override
   String get settingsTitle => 'Settings';
 
   @override
@@ -382,4 +403,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorPhotoMissing => 'This frame\'s photo is missing.';
+
+  @override
+  String get errorOpeningTooLarge =>
+      'The photo opening must fit inside the frame.';
+
+  @override
+  String get errorFrameChanged => 'The frame changed meanwhile. Try again.';
 }
