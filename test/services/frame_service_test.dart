@@ -112,6 +112,29 @@ void main() {
       expect(frame.xMm, 12.5);
     });
 
+    test('cropPhoto PATCHes the crop with the photo it is for, or null to reset it', () async {
+      const frame = Frame(id: 3, name: 'F', widthMm: 200, heightMm: 250, photoAssignedAt: '2026-12-02T10:00:00.000Z');
+      final service = serviceAnswering(
+        200,
+        {...frameJson(3), 'photoAssignedAt': frame.photoAssignedAt, 'photoCrop': {'zoom': 2, 'x': 0.5, 'y': -1}},
+        (request) {
+          expect(request.method, 'PATCH');
+          expect(request.url.path, '/frames/3');
+          expect(jsonDecode(request.body), {
+            'photoCrop': {'zoom': 2.0, 'x': 0.5, 'y': -1.0},
+            'photoAssignedAt': '2026-12-02T10:00:00.000Z',
+          });
+        },
+      );
+      final cropped = await service.cropPhoto(frame, const PhotoCrop(zoom: 2, x: 0.5, y: -1));
+      expect(cropped.photoCrop, const PhotoCrop(zoom: 2, x: 0.5, y: -1));
+
+      final resetting = serviceAnswering(200, frameJson(3), (request) {
+        expect(jsonDecode(request.body), {'photoCrop': null, 'photoAssignedAt': '2026-12-02T10:00:00.000Z'});
+      });
+      await resetting.cropPhoto(frame, null);
+    });
+
     test('assignFrame PATCHes only the set', () async {
       final service = serviceAnswering(200, frameJson(3), (request) {
         expect(jsonDecode(request.body), {'setId': null});
@@ -337,6 +360,10 @@ void main() {
         FrameRequest.renameSet: () => service.renameSet(1, 'x'),
         FrameRequest.deleteSet: () => service.deleteSet(1),
         FrameRequest.saveFrame: () => service.moveFrame(1, 0, 0),
+        FrameRequest.saveCrop: () => service.cropPhoto(
+              const Frame(id: 1, name: 'F', widthMm: 1, heightMm: 1, photoAssignedAt: 'a'),
+              PhotoCrop.centred,
+            ),
         FrameRequest.deleteFrame: () => service.deleteFrame(1),
         FrameRequest.savePhoto: () => service.setPhoto(1, Uint8List(1)),
         FrameRequest.removePhoto: () => service.removePhoto(1),

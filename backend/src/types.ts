@@ -15,6 +15,9 @@ export interface FrameRow {
   photo_key: string | null;
   photo_content_type: string | null;
   photo_assigned_at: string | null;
+  photo_crop_zoom: number | null;
+  photo_crop_x: number | null;
+  photo_crop_y: number | null;
 }
 
 /** A frame as returned by the API. Sizes/positions are always millimetres. */
@@ -37,6 +40,19 @@ export interface Frame {
    * to tell whether a photo they already downloaded is still current. The
    * image itself is at GET /frames/:id/photo. */
   photoAssignedAt: string | null;
+  /** How the photo is cropped to the opening's shape (see
+   * migrations/0005_photo_crops.sql), or null for the default: centred,
+   * not zoomed. Cleared whenever the photo changes. */
+  photoCrop: PhotoCrop | null;
+}
+
+/** Which part of a frame's photo shows: the photo scaled to just cover the
+ * opening, zoomed by `zoom` (at least 1), with `x`/`y` from -1 (left/top
+ * edge) through 0 (centre) to 1 (right/bottom edge). */
+export interface PhotoCrop {
+  zoom: number;
+  x: number;
+  y: number;
 }
 
 /** A set of frames hung together on one wall. */

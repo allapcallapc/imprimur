@@ -10,19 +10,21 @@ import '../theme/app_colors.dart';
 /// Loads a frame's photo - FrameService.photo, which caches it.
 typedef PhotoLoader = Future<PhotoData> Function(Frame frame);
 
-/// [frame]'s photo, filling the space it's given (cropped to fit, centred).
-/// Shows a placeholder while it downloads and an icon if it can't be
-/// loaded. The frame must have a photo.
+/// [frame]'s photo, filling the space it's given, cropped as the frame says
+/// ([Frame.crop]) or as [crop] says when given (the crop screen, while it's
+/// being chosen). Shows a placeholder while it downloads and an icon if it
+/// can't be loaded. The frame must have a photo.
 ///
 /// The photo is requested once per photo (when the widget is created, or
 /// the frame gets another photo), not on every rebuild - the wall rebuilds
 /// on every drag movement. A failed download is tried again when the frame
 /// is reloaded (a new [Frame] for it), e.g. on pull-to-refresh.
 class FramePhoto extends StatefulWidget {
-  const FramePhoto({super.key, required this.frame, required this.load});
+  const FramePhoto({super.key, required this.frame, required this.load, this.crop});
 
   final Frame frame;
   final PhotoLoader load;
+  final PhotoCrop? crop;
 
   @override
   State<FramePhoto> createState() => _FramePhotoState();
@@ -79,8 +81,19 @@ class _FramePhotoState extends State<FramePhoto> {
           // never the frame's (possibly newer, or older) one.
           final photo = snapshot.data;
           if (photo == null) return placeholder;
-          final dpr = MediaQuery.devicePixelRatioOf(context);
-          return Image(
+          final crop = widget.crop ?? widget.frame.crop;
+          // Decoded for the zoom too, so a zoomed photo stays sharp - at
+          // the next power of two, so pinching doesn't decode it again at
+          // every step.
+          final decodeZoom = crop.zoom <= 1
+              ? 1.0
+              : math.pow(2, (math.log(crop.zoom) / math.ln2).ceil()).toDouble();
+          final dpr = MediaQuery.devicePixelRatioOf(context) * decodeZoom;
+          // Covering the box with the crop's part of the photo lined up
+          // with the box (BoxFit.cover + Alignment), then zoomed about that
+          // same point: see PhotoCrop.
+          final alignment = Alignment(crop.x, crop.y);
+          final image = Image(
             key: ValueKey('photo-${widget.frame.id}'),
             image: _CoverResizedImage(
               photo.bytes,
@@ -91,8 +104,18 @@ class _FramePhotoState extends State<FramePhoto> {
               height: constraints.hasBoundedHeight ? (constraints.maxHeight * dpr).ceilToDouble() : 0,
             ),
             fit: BoxFit.cover,
+            alignment: alignment,
             gaplessPlayback: true,
             errorBuilder: (context, error, stackTrace) => broken,
+          );
+          if (crop.zoom == 1) return image;
+          return ClipRect(
+            child: Transform.scale(
+              key: ValueKey('photo-zoom-${widget.frame.id}'),
+              scale: crop.zoom,
+              alignment: alignment,
+              child: image,
+            ),
           );
         },
       ),

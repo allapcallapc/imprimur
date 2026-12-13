@@ -145,12 +145,28 @@ on every drag movement), decoding it only as large as it's drawn.
 In the app, tapping a frame (home list or set wall) opens its menu
 (`showFrameActions` in `lib/screens/frame_actions.dart`): choose/replace
 the photo from the gallery (`lib/services/photo_picker.dart`, full
-resolution, never re-compressed since it will be printed), remove it, or
-edit the frame. Photos are drawn inside the frames on the wall
-(`lib/widgets/frame_photo.dart`), cropped to cover for now.
+resolution, never re-compressed since it will be printed), crop it,
+remove it, or edit the frame. Photos are drawn inside the frames on the
+wall (`lib/widgets/frame_photo.dart`), cropped as chosen.
 
-Still to come: cropping the photo to the opening's shape, an exact-size
-printable PDF, and a history of which photo was in which frame.
+### Crops: which part of the photo shows
+
+The crop screen (`lib/screens/crop_screen.dart`) chooses which part of a
+photo shows in its opening (else the whole frame): drag to move, pinch or
+the slider to zoom. It also says how many pixels per inch the print would
+get, and warns under 150. A crop (migration 0005, `PhotoCrop` in
+`lib/models/frame.dart`) is `{ zoom, x, y }`: the photo scaled to just
+cover the opening, zoomed by `zoom` (at least 1), with `x`/`y` from -1
+(left/top edge) to 1 (right/bottom) - exactly Flutter's `BoxFit.cover` +
+`Alignment`, then a scale about that alignment point, which is how
+`FramePhoto` draws it. So it needs no image size, can't point outside the
+photo, and survives the opening changing shape. `null` is the default
+(centred, not zoomed). It's set with `PATCH /frames/:id`'s `photoCrop`,
+which must come with the `photoAssignedAt` of the photo it was made for
+(else 409 `photo_changed`), and is cleared whenever the photo changes.
+
+Still to come: an exact-size printable PDF, and a history of which photo
+was in which frame.
 
 ## Languages: English and French
 

@@ -101,6 +101,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get editFrame => 'Edit frame';
 
   @override
+  String get cropPhoto => 'Crop photo';
+
+  @override
+  String get cropHint =>
+      'Drag to choose what shows in the opening. Pinch or use the slider to zoom.';
+
+  @override
+  String get cropZoom => 'Zoom';
+
+  @override
+  String get cropReset => 'Reset';
+
+  @override
+  String printResolutionGood(int ppi, String size) {
+    return '$ppi pixels per inch printed at $size: sharp.';
+  }
+
+  @override
+  String printResolutionLow(int ppi, String size) {
+    return 'Only $ppi pixels per inch printed at $size: it may look blurry. Zoom out, or choose a larger photo.';
+  }
+
+  @override
   String get couldNotOpenPhotos => 'Could not open your photos.';
 
   @override
@@ -355,6 +378,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorLoadPhoto => 'Could not load the photo.';
+
+  @override
+  String get errorSaveCrop => 'Could not save the crop.';
 
   @override
   String get errorLoadSets => 'Could not load sets.';

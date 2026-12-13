@@ -41,6 +41,13 @@ extension AppLocalizationsHelpers on AppLocalizations {
   /// [frame]'s outer size alone, e.g. "8 × 10 in" (the wall's labels).
   String outerSizeOf(Frame frame) => _size(frame.unit, frame.widthMm, frame.heightMm);
 
+  /// The size [frame]'s photo is printed at: its opening, else the whole
+  /// frame, e.g. "7.5 × 9.5 in".
+  String photoSizeOf(Frame frame) {
+    final size = frame.photoSizeMm;
+    return _size(frame.unit, size.width, size.height);
+  }
+
   String _size(LengthUnit unit, double widthMm, double heightMm) =>
       frameSize(lengthNumber(unit, widthMm), lengthNumber(unit, heightMm), unitLabel(unit));
 
@@ -83,6 +90,7 @@ extension AppLocalizationsHelpers on AppLocalizations {
       FrameRequest.savePhoto => errorSavePhoto,
       FrameRequest.removePhoto => errorRemovePhoto,
       FrameRequest.loadPhoto => errorLoadPhoto,
+      FrameRequest.saveCrop => errorSaveCrop,
       FrameRequest.loadSets => errorLoadSets,
       FrameRequest.addSet => errorAddSet,
       FrameRequest.renameSet => errorRenameSet,

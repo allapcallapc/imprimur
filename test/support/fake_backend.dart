@@ -37,6 +37,7 @@ class FakeBackend {
         'xMm': null,
         'yMm': null,
         'photoAssignedAt': null,
+        'photoCrop': null,
         ...frame,
       };
 
@@ -100,6 +101,12 @@ class FakeBackend {
         return _json(frame, 201);
       case ('PATCH', 'frames'):
         final frame = frames.firstWhere((f) => f['id'] == id);
+        if (body.containsKey('photoCrop')) {
+          // A crop is for one photo, like the backend's.
+          if (body.remove('photoAssignedAt') != frame['photoAssignedAt']) {
+            return _json({'error': 'Photo changed.', 'code': 'photo_changed'}, 409);
+          }
+        }
         frame.addAll(body);
         if (frame['setId'] == null) {
           frame
@@ -125,6 +132,7 @@ class FakeBackend {
       case 'PUT':
         photos[id] = request.bodyBytes;
         frame['photoAssignedAt'] = '2026-12-02T10:00:00.${(++_photoVersion).toString().padLeft(3, '0')}Z';
+        frame['photoCrop'] = null;
         return _json(frame, 200);
       case 'GET':
         final bytes = photos[id];
@@ -133,6 +141,7 @@ class FakeBackend {
       case 'DELETE':
         photos.remove(id);
         frame['photoAssignedAt'] = null;
+        frame['photoCrop'] = null;
         return _json(frame, 200);
     }
     return _json({'error': 'Not found'}, 404);

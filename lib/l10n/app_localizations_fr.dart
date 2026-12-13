@@ -102,6 +102,29 @@ class AppLocalizationsFr extends AppLocalizations {
   String get editFrame => 'Modifier le cadre';
 
   @override
+  String get cropPhoto => 'Recadrer la photo';
+
+  @override
+  String get cropHint =>
+      'Faites glisser pour choisir ce qui apparaît dans l\'ouverture. Pincez ou utilisez le curseur pour zoomer.';
+
+  @override
+  String get cropZoom => 'Zoom';
+
+  @override
+  String get cropReset => 'Réinitialiser';
+
+  @override
+  String printResolutionGood(int ppi, String size) {
+    return '$ppi pixels par pouce imprimée en $size : nette.';
+  }
+
+  @override
+  String printResolutionLow(int ppi, String size) {
+    return 'Seulement $ppi pixels par pouce imprimée en $size : elle risque d\'être floue. Dézoomez, ou choisissez une photo plus grande.';
+  }
+
+  @override
   String get couldNotOpenPhotos => 'Impossible d\'ouvrir vos photos.';
 
   @override
@@ -357,6 +380,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get errorLoadPhoto => 'Impossible de charger la photo.';
+
+  @override
+  String get errorSaveCrop => 'Impossible d\'enregistrer le recadrage.';
 
   @override
   String get errorLoadSets => 'Impossible de charger les compositions.';

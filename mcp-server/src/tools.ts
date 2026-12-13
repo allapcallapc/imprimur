@@ -17,7 +17,8 @@ const fromMm = (mm: number, unit: Unit): number => round(mm / MM_PER_UNIT[unit])
  * corner; null when the frame isn't in a set. openingWidth/openingHeight
  * are the photo opening (the window the photo shows through, inside the mat
  * if any, centred), null when not known. photoAssignedAt says when the
- * frame's current photo was assigned (null: no photo).
+ * frame's current photo was assigned (null: no photo); photoCropped,
+ * whether its crop was chosen in the app (false: centred, not zoomed).
  */
 export function describeFrame(frame: Frame) {
   return {
@@ -32,6 +33,7 @@ export function describeFrame(frame: Frame) {
     openingWidth: frame.openingWidthMm == null ? null : fromMm(frame.openingWidthMm, frame.unit),
     openingHeight: frame.openingHeightMm == null ? null : fromMm(frame.openingHeightMm, frame.unit),
     photoAssignedAt: frame.photoAssignedAt ?? null,
+    photoCropped: frame.photoCrop != null,
   };
 }
 

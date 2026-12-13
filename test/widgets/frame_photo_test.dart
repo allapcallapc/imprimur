@@ -110,4 +110,52 @@ void main() {
     await pump(tester, FramePhoto(frame: shown, load: (_) async => photo));
     expect(tester.widget<Image>(find.byKey(const ValueKey('photo-1'))).image, first);
   });
+
+  group('crop', () {
+    Future<void> pumpCropped(WidgetTester tester, Frame shown, {PhotoCrop? crop}) async {
+      await pump(
+        tester,
+        FramePhoto(
+          frame: shown,
+          load: (f) async => (bytes: onePixelPng, assignedAt: f.photoAssignedAt!),
+          crop: crop,
+        ),
+      );
+      await tester.pump();
+    }
+
+    Image image(WidgetTester tester) => tester.widget<Image>(find.byKey(const ValueKey('photo-1')));
+    final zoom = find.byKey(const ValueKey('photo-zoom-1'));
+
+    testWidgets('an uncropped photo covers the box, centred, not zoomed', (tester) async {
+      await pumpCropped(tester, frame());
+      expect(image(tester).fit, BoxFit.cover);
+      expect(image(tester).alignment, Alignment.center);
+      expect(zoom, findsNothing);
+    });
+
+    testWidgets('the frame\'s crop lines up its part of the photo and zooms about it', (tester) async {
+      const shown = Frame(
+        id: 1,
+        name: 'A',
+        widthMm: 100,
+        heightMm: 100,
+        photoAssignedAt: 't1',
+        photoCrop: PhotoCrop(zoom: 3, x: 0.5, y: -1),
+      );
+      await pumpCropped(tester, shown);
+      expect(image(tester).alignment, const Alignment(0.5, -1));
+      final transform = tester.widget<Transform>(zoom);
+      expect(transform.alignment, const Alignment(0.5, -1));
+      expect(transform.transform.getMaxScaleOnAxis(), closeTo(3, 1e-9));
+      // Drawn inside the box, not over its neighbours.
+      expect(find.ancestor(of: zoom, matching: find.byType(ClipRect)), findsWidgets);
+    });
+
+    testWidgets('a crop being chosen wins over the frame\'s', (tester) async {
+      await pumpCropped(tester, frame(), crop: const PhotoCrop(zoom: 2, x: -1));
+      expect(image(tester).alignment, const Alignment(-1, 0));
+      expect(tester.widget<Transform>(zoom).transform.getMaxScaleOnAxis(), closeTo(2, 1e-9));
+    });
+  });
 }
