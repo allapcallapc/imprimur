@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imprimur/models/frame_set.dart';
+import 'package:imprimur/screens/crop_screen.dart';
 import 'package:imprimur/screens/set_screen.dart';
 import 'package:imprimur/services/backend_connection.dart';
 import 'package:imprimur/services/frame_service.dart';
@@ -29,6 +30,8 @@ void main() {
     await connection.loadStored();
     await connection.connect(url: 'https://example.com', passphrase: 'letmein');
     final service = FrameService(connection: connection, httpClient: backend.client);
+    FrameSet current(FrameSet set) =>
+        backend.sets.where((s) => s['id'] == set.id).map(FrameSet.fromJson).firstOrNull ?? set;
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
@@ -38,8 +41,9 @@ void main() {
                 MaterialPageRoute<void>(
                   builder: (_) => SetScreen(
                     service: service,
-                    set: set,
-                    sets: const [set, FrameSet(id: 9, name: 'Other wall')],
+                    // As the backend has them, like the home screen passes them.
+                    set: current(set),
+                    sets: [current(set), current(const FrameSet(id: 9, name: 'Other wall'))],
                   ),
                 ),
               ),
@@ -250,6 +254,89 @@ void main() {
 
     expect(find.text('Gallery'), findsOneWidget);
     expect(backend.sets.first['name'], 'Gallery');
+  });
+
+  group('black and white', () {
+    /// The wall's set with photos in the couple (id 2) and dog (id 3)
+    /// frames; the dog frame chose colour for itself.
+    FakeBackend photoWall({bool setDefault = false}) {
+      final backend = backendWithFrames();
+      backend.sets.first['blackAndWhite'] = setDefault;
+      for (final frame in backend.frames.take(2)) {
+        frame['photoAssignedAt'] = '2026-12-01T10:00:00.000Z';
+        backend.photos[frame['id'] as int] = onePixelPng;
+      }
+      backend.frames[1]['blackAndWhite'] = false;
+      return backend;
+    }
+
+    final coupleGrey = find.byKey(const ValueKey('photo-bw-2'));
+    final dogGrey = find.byKey(const ValueKey('photo-bw-3'));
+
+    Future<void> toggle(WidgetTester tester) async {
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Black and white photos'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the set\'s default turns its photos grey, except a frame that chose colour', (tester) async {
+      final backend = photoWall();
+      await pumpSet(tester, backend);
+      expect(coupleGrey, findsNothing);
+      expect(dogGrey, findsNothing);
+
+      await toggle(tester);
+
+      expect(jsonDecode(backend.requestsTo('PATCH', '/sets/1').single.body), {'blackAndWhite': true});
+      expect(backend.sets.first['blackAndWhite'], isTrue);
+      expect(coupleGrey, findsOneWidget);
+      expect(dogGrey, findsNothing);
+
+      // The menu shows it checked; choosing it again goes back to colour.
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<CheckedPopupMenuItem<String>>(find.byType(CheckedPopupMenuItem<String>)).checked,
+        isTrue,
+      );
+      await tester.tap(find.text('Black and white photos'));
+      await tester.pumpAndSettle();
+      expect(backend.sets.first['blackAndWhite'], isFalse);
+      expect(coupleGrey, findsNothing);
+    });
+
+    testWidgets('a frame\'s menu and crop screen show its photo grey too', (tester) async {
+      await pumpSet(tester, photoWall(setDefault: true));
+      expect(coupleGrey, findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('frame-2')));
+      await tester.pumpAndSettle();
+      // On the wall and in the menu's preview.
+      expect(coupleGrey, findsNWidgets(2));
+
+      await tester.tap(find.text('Crop photo'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      // The crop screen reads the photo's size first (real decoding).
+      for (var i = 0; i < 50 && find.byKey(const ValueKey('print-resolution')).evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      await tester.pump(); // Its photo, already downloaded.
+      expect(find.descendant(of: find.byType(CropScreen), matching: coupleGrey), findsOneWidget);
+    });
+
+    testWidgets('a failed change says so and leaves the photos as they were', (tester) async {
+      final backend = photoWall();
+      await pumpSet(tester, backend);
+      backend.failWith = 500;
+
+      await toggle(tester);
+
+      expect(find.text('Boom (HTTP 500)'), findsOneWidget);
+      expect(coupleGrey, findsNothing);
+    });
   });
 
   testWidgets('deletes the set after confirming and goes back', (tester) async {

@@ -73,12 +73,12 @@ class FakeBackend {
       case ('GET', 'sets'):
         return _json(sets, 200);
       case ('POST', 'sets'):
-        final set = {'id': _nextId(), 'name': body['name']};
+        final set = {'id': _nextId(), 'name': body['name'], 'blackAndWhite': body['blackAndWhite'] ?? false};
         sets.add(set);
         return _json(set, 201);
       case ('PATCH', 'sets'):
         final set = sets.firstWhere((s) => s['id'] == id);
-        set['name'] = body['name'];
+        set.addAll(body);
         return _json(set, 200);
       case ('DELETE', 'sets'):
         sets.removeWhere((s) => s['id'] == id);

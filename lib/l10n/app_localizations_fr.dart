@@ -155,6 +155,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get deleteSet => 'Supprimer la composition';
 
   @override
+  String get blackAndWhitePhotos => 'Photos en noir et blanc';
+
+  @override
   String get deleteSetMessage => 'Ses cadres sont conservés, hors composition.';
 
   @override
@@ -188,6 +191,31 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get setLabel => 'Composition';
+
+  @override
+  String get photoColorLabel => 'Photo';
+
+  @override
+  String photoColorAsSet(String style) {
+    return 'Comme sa composition ($style)';
+  }
+
+  @override
+  String photoColorDefault(String style) {
+    return 'Par défaut ($style)';
+  }
+
+  @override
+  String get photoColor => 'Couleur';
+
+  @override
+  String get photoBlackAndWhite => 'Noir et blanc';
+
+  @override
+  String get photoColorLower => 'couleur';
+
+  @override
+  String get photoBlackAndWhiteLower => 'noir et blanc';
 
   @override
   String get noSet => 'Aucune composition';
@@ -392,6 +420,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get errorRenameSet => 'Impossible de renommer la composition.';
+
+  @override
+  String get errorSaveSet => 'Impossible d\'enregistrer la composition.';
 
   @override
   String get errorDeleteSet => 'Impossible de supprimer la composition.';

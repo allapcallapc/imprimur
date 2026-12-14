@@ -158,6 +158,7 @@ void main() {
       'setId': null,
       'openingWidthMm': null,
       'openingHeightMm': null,
+      'blackAndWhite': null,
     });
     expect(find.text('30 × 40.5 cm'), findsOneWidget);
   });
@@ -252,6 +253,30 @@ void main() {
 
     expect(picker.opened, 1);
     expect(backend.requestsTo('PUT', '/frames/1/photo'), isEmpty);
+  });
+
+  testWidgets('draws photos grey as their frame or set says', (tester) async {
+    final backend = FakeBackend(
+      sets: [
+        {'id': 1, 'name': 'Grey wall', 'blackAndWhite': true},
+      ],
+      frames: [
+        {'id': 2, 'name': 'On the wall', 'setId': 1, 'xMm': 0.0, 'yMm': 0.0, 'photoAssignedAt': 't'},
+        {'id': 3, 'name': 'Loose grey', 'blackAndWhite': true, 'photoAssignedAt': 't'},
+        {'id': 4, 'name': 'Loose color', 'photoAssignedAt': 't'},
+      ],
+    );
+    for (final id in [2, 3, 4]) {
+      backend.photos[id] = onePixelPng;
+    }
+    await pumpHome(tester, backend);
+
+    // The set's preview follows the set; loose frames are color unless
+    // they say otherwise.
+    expect(find.byKey(const ValueKey('photo-bw-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('photo-bw-3')), findsOneWidget);
+    expect(find.byKey(const ValueKey('photo-4')), findsOneWidget);
+    expect(find.byKey(const ValueKey('photo-bw-4')), findsNothing);
   });
 
   testWidgets('replaces and removes a frame\'s photo', (tester) async {

@@ -20,7 +20,10 @@ void main() {
               onPressed: () async => results.add(
                 await showFrameDialog(
                   context,
-                  sets: const [FrameSet(id: 1, name: 'Wall')],
+                  sets: const [
+                    FrameSet(id: 1, name: 'Wall'),
+                    FrameSet(id: 2, name: 'Grey wall', blackAndWhite: true),
+                  ],
                   frame: frame,
                   initialSetId: initialSetId,
                 ),
@@ -318,6 +321,58 @@ void main() {
       final draft = results.single!.draft!;
       expect(draft.openingWidthMm, isNull);
       expect(draft.toJson(), containsPair('openingWidthMm', null));
+    });
+  });
+
+  group('photo colour', () {
+    final choice = find.byKey(const ValueKey('frame-black-and-white'));
+
+    Future<void> choose(WidgetTester tester, Finder dropdown, String option) async {
+      await tester.ensureVisible(dropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(dropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option).last);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('follows the set by default, saying what that means for the set chosen', (tester) async {
+      final results = await pumpDialog(tester);
+      expect(find.text('Default (color)'), findsOneWidget);
+
+      await choose(tester, find.byKey(const ValueKey('frame-set')), 'Grey wall');
+      expect(find.text('As its set (black and white)'), findsOneWidget);
+      await choose(tester, find.byKey(const ValueKey('frame-set')), 'Wall');
+      expect(find.text('As its set (color)'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const ValueKey('frame-name')), 'Plain');
+      await tester.enterText(find.byKey(const ValueKey('frame-width')), '8');
+      await tester.enterText(find.byKey(const ValueKey('frame-height')), '10');
+      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+      await tester.pumpAndSettle();
+      expect(results.single!.draft!.blackAndWhite, isNull);
+    });
+
+    testWidgets('a frame can choose color or black and white itself, or go back to its set', (tester) async {
+      final results = await pumpDialog(
+        tester,
+        frame: const Frame(id: 4, name: 'Grey', widthMm: 200, heightMm: 250, setId: 2, blackAndWhite: false),
+      );
+      expect(find.text('Color'), findsOneWidget);
+
+      await choose(tester, choice, 'Black and white');
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(results.single!.draft!.blackAndWhite, isTrue);
+      expect(results.single!.draft!.toJson()['blackAndWhite'], isTrue);
+
+      results.clear();
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await choose(tester, choice, 'As its set (black and white)');
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(results.single!.draft!.blackAndWhite, isNull);
     });
   });
 }

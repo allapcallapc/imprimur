@@ -18,6 +18,7 @@ export interface FrameRow {
   photo_crop_zoom: number | null;
   photo_crop_x: number | null;
   photo_crop_y: number | null;
+  black_and_white: 0 | 1 | null;
 }
 
 /** A frame as returned by the API. Sizes/positions are always millimetres. */
@@ -44,6 +45,9 @@ export interface Frame {
    * migrations/0005_photo_crops.sql), or null for the default: centred,
    * not zoomed. Cleared whenever the photo changes. */
   photoCrop: PhotoCrop | null;
+  /** Whether the photo shows (and prints) in black and white: true or
+   * false, or null to follow its set's default (see FrameSet). */
+  blackAndWhite: boolean | null;
 }
 
 /** Which part of a frame's photo shows: the photo scaled to just cover the
@@ -59,6 +63,16 @@ export interface PhotoCrop {
 export interface FrameSet {
   id: number;
   name: string;
+  /** Its frames' photos show in black and white unless a frame says
+   * otherwise (Frame.blackAndWhite). */
+  blackAndWhite: boolean;
+}
+
+/** A set as stored in D1. */
+export interface SetRow {
+  id: number;
+  name: string;
+  black_and_white: 0 | 1;
 }
 
 export interface Bindings {

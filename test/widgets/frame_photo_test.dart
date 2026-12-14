@@ -201,4 +201,19 @@ void main() {
       expect(tester.widget<Transform>(zoom).transform.getMaxScaleOnAxis(), closeTo(2, 1e-9));
     });
   });
+
+  testWidgets('draws the photo in grey only when asked', (tester) async {
+    Future<PhotoData> load(Frame f) async => (bytes: onePixelPng, assignedAt: f.photoAssignedAt!);
+    final grey = find.byKey(const ValueKey('photo-bw-1'));
+
+    await pump(tester, FramePhoto(frame: frame(), load: load));
+    await tester.pump();
+    expect(grey, findsNothing);
+
+    await pump(tester, FramePhoto(frame: frame(), load: load, blackAndWhite: true));
+    await tester.pump();
+    expect(tester.widget<ColorFiltered>(grey).colorFilter, greyscale);
+    // Still the cropped photo inside.
+    expect(find.descendant(of: grey, matching: find.byKey(const ValueKey('photo-1'))), findsOneWidget);
+  });
 }

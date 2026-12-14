@@ -55,6 +55,9 @@ class _FrameDialogState extends State<_FrameDialog> {
   final _formKey = GlobalKey<FormState>();
   late LengthUnit _unit = widget.frame?.unit ?? LengthUnit.inch;
   late int? _setId = widget.initialSetId;
+
+  /// Black and white (true), colour (false), or null: as its set.
+  late bool? _blackAndWhite = widget.frame?.blackAndWhite;
   late final _name = TextEditingController(text: widget.frame?.name ?? '');
 
   /// Exact sizes behind the width/height fields while they still show them
@@ -95,6 +98,15 @@ class _FrameDialogState extends State<_FrameDialog> {
       return l10n.atMostSize(l10n.lengthNumber(_unit, _maxSizeMm), l10n.unitLabel(_unit));
     }
     return null;
+  }
+
+  /// The "as its set" choice, saying what that means for the set chosen
+  /// above (colour without a set).
+  String _followsSetLabel(AppLocalizations l10n) {
+    final set = widget.sets.where((s) => s.id == _setId).firstOrNull;
+    final grey = set?.blackAndWhite ?? false;
+    final style = grey ? l10n.photoBlackAndWhiteLower : l10n.photoColorLower;
+    return set == null ? l10n.photoColorDefault(style) : l10n.photoColorAsSet(style);
   }
 
   /// Whether the opening was left out (both sides empty).
@@ -142,6 +154,7 @@ class _FrameDialogState extends State<_FrameDialog> {
           heightMm: heightMm,
           unit: _unit,
           setId: _setId,
+          blackAndWhite: _blackAndWhite,
           // Never a hair over the frame (see _validateOpening).
           openingWidthMm: _noOpening ? null : math.min(_openingWidth.mm(_unit)!, widthMm),
           openingHeightMm: _noOpening ? null : math.min(_openingHeight.mm(_unit)!, heightMm),
@@ -277,6 +290,27 @@ class _FrameDialogState extends State<_FrameDialog> {
                         ),
                     ],
                     onChanged: (value) => setState(() => _setId = value),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              InputDecorator(
+                decoration: InputDecoration(labelText: l10n.photoColorLabel),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<bool?>(
+                    key: const ValueKey('frame-black-and-white'),
+                    value: _blackAndWhite,
+                    isExpanded: true,
+                    isDense: true,
+                    items: [
+                      DropdownMenuItem<bool?>(
+                        value: null,
+                        child: Text(_followsSetLabel(l10n), overflow: TextOverflow.ellipsis),
+                      ),
+                      DropdownMenuItem<bool?>(value: false, child: Text(l10n.photoColor)),
+                      DropdownMenuItem<bool?>(value: true, child: Text(l10n.photoBlackAndWhite)),
+                    ],
+                    onChanged: (value) => setState(() => _blackAndWhite = value),
                   ),
                 ),
               ),

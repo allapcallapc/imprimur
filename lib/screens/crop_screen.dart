@@ -20,10 +20,13 @@ const minSharpPixelsPerInch = 150;
 Future<bool> showCropScreen(
   BuildContext context,
   FrameService service,
-  Frame frame,
-) async {
+  Frame frame, {
+  bool blackAndWhite = false,
+}) async {
   final saved = await Navigator.of(context).push<bool>(
-    MaterialPageRoute(builder: (context) => CropScreen(frame: frame, service: service)),
+    MaterialPageRoute(
+      builder: (context) => CropScreen(frame: frame, service: service, blackAndWhite: blackAndWhite),
+    ),
   );
   return saved ?? false;
 }
@@ -33,10 +36,18 @@ Future<bool> showCropScreen(
 /// Says how many pixels per inch the print would get, and warns when
 /// that's too few to look sharp.
 class CropScreen extends StatefulWidget {
-  const CropScreen({super.key, required this.frame, required this.service});
+  const CropScreen({
+    super.key,
+    required this.frame,
+    required this.service,
+    this.blackAndWhite = false,
+  });
 
   final Frame frame;
   final FrameService service;
+
+  /// Shows the photo in grey, as it will be printed.
+  final bool blackAndWhite;
 
   @override
   State<CropScreen> createState() => _CropScreenState();
@@ -157,7 +168,12 @@ class _CropScreenState extends State<CropScreen> {
                         decoration: BoxDecoration(
                           border: Border.all(color: AppColors.navy, width: 2),
                         ),
-                        child: FramePhoto(frame: frame, load: widget.service.photo, crop: _crop),
+                        child: FramePhoto(
+                          frame: frame,
+                          load: widget.service.photo,
+                          crop: _crop,
+                          blackAndWhite: widget.blackAndWhite,
+                        ),
                       ),
                     );
                   },

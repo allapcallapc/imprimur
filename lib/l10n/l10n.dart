@@ -94,6 +94,7 @@ extension AppLocalizationsHelpers on AppLocalizations {
       FrameRequest.loadSets => errorLoadSets,
       FrameRequest.addSet => errorAddSet,
       FrameRequest.renameSet => errorRenameSet,
+      FrameRequest.saveSet => errorSaveSet,
       FrameRequest.deleteSet => errorDeleteSet,
     };
     return errorWithStatus(failed, e.statusCode);

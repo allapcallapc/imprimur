@@ -20,6 +20,7 @@ class WallCanvas extends StatefulWidget {
     this.onFrameTap,
     this.showLabels = true,
     this.loadPhoto,
+    this.blackAndWhite = false,
   });
 
   /// The set's frames. Frames without a position aren't drawn.
@@ -33,6 +34,10 @@ class WallCanvas extends StatefulWidget {
   /// Loads a frame's photo, drawn inside its moulding in place of the
   /// label. Without it, frames are drawn empty.
   final PhotoLoader? loadPhoto;
+
+  /// The set's default: its photos in black and white unless a frame says
+  /// otherwise.
+  final bool blackAndWhite;
 
   @override
   State<WallCanvas> createState() => _WallCanvasState();
@@ -147,6 +152,7 @@ class _WallCanvasState extends State<WallCanvas> {
           highlighted: dragging,
           showLabel: widget.showLabels,
           loadPhoto: widget.loadPhoto,
+          blackAndWhite: frame.showsBlackAndWhite(setDefault: widget.blackAndWhite),
         ),
       ),
     );
@@ -163,6 +169,7 @@ class _FrameTile extends StatelessWidget {
     required this.scale,
     required this.highlighted,
     required this.showLabel,
+    required this.blackAndWhite,
     this.loadPhoto,
   });
 
@@ -172,12 +179,17 @@ class _FrameTile extends StatelessWidget {
   final bool showLabel;
   final PhotoLoader? loadPhoto;
 
+  /// Whether the photo is drawn in grey.
+  final bool blackAndWhite;
+
   @override
   Widget build(BuildContext context) {
     // About a 2 cm moulding, never thinner than a hairline. The frame being
     // dragged is the one warm (amber) highlight.
     final border = math.max(1.5, 20 * scale);
-    final photo = loadPhoto != null && frame.hasPhoto ? FramePhoto(frame: frame, load: loadPhoto!) : null;
+    final photo = loadPhoto != null && frame.hasPhoto
+        ? FramePhoto(frame: frame, load: loadPhoto!, blackAndWhite: blackAndWhite)
+        : null;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: Color.lerp(AppColors.offWhite, AppColors.lilac, 0.25),

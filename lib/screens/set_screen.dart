@@ -163,15 +163,30 @@ class _SetScreenState extends State<SetScreen> {
     try {
       final renamed = await _service.renameSet(_set.id, name);
       if (!mounted) return;
-      setState(() {
-        _set = renamed;
-        _sets = [for (final s in _sets) s.id == renamed.id ? renamed : s];
-      });
+      _replaceSet(renamed);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.describeError(e))));
     }
   }
+
+  /// Switches the set's default between black and white and colour (its
+  /// frames that chose one themselves keep it).
+  Future<void> _toggleBlackAndWhite() async {
+    try {
+      final saved = await _service.setBlackAndWhite(_set.id, !_set.blackAndWhite);
+      if (!mounted) return;
+      _replaceSet(saved);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.describeError(e))));
+    }
+  }
+
+  void _replaceSet(FrameSet set) => setState(() {
+        _set = set;
+        _sets = [for (final s in _sets) s.id == set.id ? set : s];
+      });
 
   Future<void> _delete() async {
     final l10n = context.l10n;
@@ -196,10 +211,16 @@ class _SetScreenState extends State<SetScreen> {
           PopupMenuButton<String>(
             onSelected: (value) {
               if (value == 'rename') _rename();
+              if (value == 'black-and-white') _toggleBlackAndWhite();
               if (value == 'delete') _delete();
             },
             itemBuilder: (context) => [
               PopupMenuItem(value: 'rename', child: Text(l10n.renameSet)),
+              CheckedPopupMenuItem(
+                value: 'black-and-white',
+                checked: _set.blackAndWhite,
+                child: Text(l10n.blackAndWhitePhotos),
+              ),
               PopupMenuItem(value: 'delete', child: Text(l10n.deleteSet)),
             ],
           ),
@@ -263,6 +284,7 @@ class _SetScreenState extends State<SetScreen> {
               onFrameMoved: _move,
               onFrameTap: _openFrame,
               loadPhoto: _service.photo,
+              blackAndWhite: _set.blackAndWhite,
             ),
           ),
         ),

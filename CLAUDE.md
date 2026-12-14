@@ -165,6 +165,19 @@ photo, and survives the opening changing shape. `null` is the default
 which must come with the `photoAssignedAt` of the photo it was made for
 (else 409 `photo_changed`), and is cleared whenever the photo changes.
 
+### Black and white
+
+A set has a default (`blackAndWhite`, false: colour - migration 0006),
+switched from the set screen's menu, and a frame can override it
+(`blackAndWhite` true or false, or null to follow its set; colour for a
+frame in no set), from the frame dialog's **Photo** choice.
+`Frame.showsBlackAndWhite(setDefault:)` combines them, and `FramePhoto`
+draws the photo through a greyscale `ColorFilter` (Rec. 709 luma) - on the
+wall, the home screen, the frame menu and the crop screen. The stored photo
+is never changed, so going back to colour loses nothing; printing will
+convert it the same way. `PATCH /sets/:id` now takes `name` and/or
+`blackAndWhite`; the MCP server's `rename_set` became `update_set`.
+
 Still to come: an exact-size printable PDF, and a history of which photo
 was in which frame.
 

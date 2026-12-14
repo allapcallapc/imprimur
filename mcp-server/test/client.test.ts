@@ -61,7 +61,9 @@ describe('ImprimurClient', () => {
     await client.removeFramePhoto(3);
     await client.listSets();
     await client.addSet('Wall');
-    await client.renameSet(2, 'Hall');
+    await client.addSet('Grey', true);
+    await client.updateSet(2, { name: 'Hall' });
+    await client.updateSet(2, { blackAndWhite: false });
     expect(await client.deleteSet(2)).toBeUndefined();
 
     expect(calls).toEqual([
@@ -71,7 +73,9 @@ describe('ImprimurClient', () => {
       { method: 'DELETE', path: '/frames/3/photo', body: undefined },
       { method: 'GET', path: '/sets', body: undefined },
       { method: 'POST', path: '/sets', body: { name: 'Wall' } },
+      { method: 'POST', path: '/sets', body: { name: 'Grey', blackAndWhite: true } },
       { method: 'PATCH', path: '/sets/2', body: { name: 'Hall' } },
+      { method: 'PATCH', path: '/sets/2', body: { blackAndWhite: false } },
       { method: 'DELETE', path: '/sets/2', body: undefined },
     ]);
   });

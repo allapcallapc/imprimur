@@ -13,18 +13,28 @@ typedef PhotoLoader = Future<PhotoData> Function(Frame frame);
 /// [frame]'s photo, filling the space it's given, cropped as the frame says
 /// ([Frame.crop]) or as [crop] says when given (the crop screen, while it's
 /// being chosen). Shows a placeholder while it downloads and an icon if it
-/// can't be loaded. The frame must have a photo.
+/// can't be loaded. The frame must have a photo. With [blackAndWhite], it's
+/// drawn in grey (the photo itself is never changed).
 ///
 /// The photo is requested once per photo (when the widget is created, or
 /// the frame gets another photo), not on every rebuild - the wall rebuilds
 /// on every drag movement. A failed download is tried again when the frame
 /// is reloaded (a new [Frame] for it), e.g. on pull-to-refresh.
 class FramePhoto extends StatefulWidget {
-  const FramePhoto({super.key, required this.frame, required this.load, this.crop});
+  const FramePhoto({
+    super.key,
+    required this.frame,
+    required this.load,
+    this.crop,
+    this.blackAndWhite = false,
+  });
 
   final Frame frame;
   final PhotoLoader load;
   final PhotoCrop? crop;
+
+  /// Whether to draw it in grey: see Frame.showsBlackAndWhite.
+  final bool blackAndWhite;
 
   @override
   State<FramePhoto> createState() => _FramePhotoState();
@@ -115,7 +125,7 @@ class _FramePhotoState extends State<FramePhoto> {
           );
           // Always the same widgets around the image, zoomed or not, so
           // starting to zoom doesn't rebuild it (a blank frame).
-          return ClipRect(
+          final cropped = ClipRect(
             child: Transform.scale(
               key: ValueKey('photo-zoom-${widget.frame.id}'),
               scale: crop.zoom,
@@ -123,11 +133,26 @@ class _FramePhotoState extends State<FramePhoto> {
               child: image,
             ),
           );
+          if (!widget.blackAndWhite) return cropped;
+          return ColorFiltered(
+            key: ValueKey('photo-bw-${widget.frame.id}'),
+            colorFilter: greyscale,
+            child: cropped,
+          );
         },
       ),
     );
   }
 }
+
+/// Draws a photo in grey: each pixel's brightness as people see it
+/// (Rec. 709 luma), kept as red, green and blue alike.
+const greyscale = ColorFilter.matrix(<double>[
+  0.2126, 0.7152, 0.0722, 0, 0, //
+  0.2126, 0.7152, 0.0722, 0, 0, //
+  0.2126, 0.7152, 0.0722, 0, 0, //
+  0, 0, 0, 1, 0,
+]);
 
 /// How much larger than its box a photo zoomed by [zoom] is decoded, so it
 /// stays sharp: [zoom] rounded up to the next step of 1, 1.41, 2, 2.83, 4...

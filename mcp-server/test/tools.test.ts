@@ -35,7 +35,7 @@ async function connect(fetchImpl: typeof fetch): Promise<Client> {
 function fakeBackend() {
   const sets: FrameSet[] = [{ id: 1, name: 'Living room wall' }];
   const frames: Frame[] = [
-    { id: 2, name: 'Couple', widthMm: 279.4, heightMm: 355.6, unit: 'in', setId: 1, xMm: 0, yMm: 0, openingWidthMm: null, openingHeightMm: null, photoAssignedAt: '2026-12-01T10:00:00.000Z', photoCrop: { zoom: 2, x: 0, y: -0.5 } },
+    { id: 2, name: 'Couple', widthMm: 279.4, heightMm: 355.6, unit: 'in', setId: 1, xMm: 0, yMm: 0, openingWidthMm: null, openingHeightMm: null, photoAssignedAt: '2026-12-01T10:00:00.000Z', photoCrop: { zoom: 2, x: 0, y: -0.5 }, blackAndWhite: true },
     { id: 3, name: 'Loose', widthMm: 300, heightMm: 400, unit: 'cm', setId: null, xMm: null, yMm: null, openingWidthMm: 200, openingHeightMm: 300, photoAssignedAt: null },
   ];
   const bodies: Array<{ method: string; path: string; body: Record<string, unknown> }> = [];
@@ -52,11 +52,11 @@ function fakeBackend() {
     if (resource === 'sets') {
       if (method === 'GET') return jsonResponse(sets);
       if (method === 'POST') {
-        const set = { id: nextId++, name: body.name as string };
+        const set = { id: nextId++, name: body.name as string, blackAndWhite: (body.blackAndWhite as boolean) ?? false };
         sets.push(set);
         return jsonResponse(set, 201);
       }
-      if (method === 'PATCH') return jsonResponse({ id, name: body.name });
+      if (method === 'PATCH') return jsonResponse({ id, name: 'Hallway', blackAndWhite: false, ...body });
       if (method === 'DELETE') return new Response(null, { status: 204 });
     }
     if (resource === 'frames' && sub === 'photo' && method === 'DELETE') {
@@ -112,8 +112,8 @@ describe('Imprimur MCP tools', () => {
       'list_frames',
       'list_sets',
       'remove_frame_photo',
-      'rename_set',
       'update_frame',
+      'update_set',
     ]);
   });
 
@@ -123,16 +123,17 @@ describe('Imprimur MCP tools', () => {
         {
           id: 1,
           name: 'Living room wall',
+          blackAndWhite: false,
           frames: [
             {
               id: 2, name: 'Couple', unit: 'in', width: 11, height: 14, setId: 1, x: 0, y: 0,
-              openingWidth: null, openingHeight: null, photoAssignedAt: '2026-12-01T10:00:00.000Z', photoCropped: true,
+              openingWidth: null, openingHeight: null, photoAssignedAt: '2026-12-01T10:00:00.000Z', photoCropped: true, blackAndWhite: true,
             },
           ],
         },
       ],
       framesWithoutSet: [
-        { id: 3, name: 'Loose', unit: 'cm', width: 30, height: 40, setId: null, x: null, y: null, openingWidth: 20, openingHeight: 30, photoAssignedAt: null, photoCropped: false },
+        { id: 3, name: 'Loose', unit: 'cm', width: 30, height: 40, setId: null, x: null, y: null, openingWidth: 20, openingHeight: 30, photoAssignedAt: null, photoCropped: false, blackAndWhite: null },
       ],
     });
   });
@@ -147,10 +148,15 @@ describe('Imprimur MCP tools', () => {
     expect(frames.map((f) => f.name)).toEqual(['Couple', 'Loose']);
   });
 
-  it('add_set, rename_set and delete_set call the set routes', async () => {
-    expect(await call('add_set', { name: 'Hallway' })).toEqual({ id: 10, name: 'Hallway' });
-    expect(await call('rename_set', { setId: 10, name: 'Stairs' })).toEqual({ id: 10, name: 'Stairs' });
+  it('add_set, update_set and delete_set call the set routes', async () => {
+    expect(await call('add_set', { name: 'Hallway' })).toEqual({ id: 10, name: 'Hallway', blackAndWhite: false });
+    expect(lastBody().body).toEqual({ name: 'Hallway' });
+    expect(await call('add_set', { name: 'Grey', blackAndWhite: true })).toMatchObject({ blackAndWhite: true });
+    expect(lastBody().body).toEqual({ name: 'Grey', blackAndWhite: true });
+    expect(await call('update_set', { setId: 10, name: 'Stairs' })).toEqual({ id: 10, name: 'Stairs', blackAndWhite: false });
     expect(lastBody()).toEqual({ method: 'PATCH', path: '/sets/10', body: { name: 'Stairs' } });
+    expect(await call('update_set', { setId: 10, blackAndWhite: true })).toMatchObject({ blackAndWhite: true });
+    expect(lastBody().body).toEqual({ blackAndWhite: true });
     expect(await call('delete_set', { setId: 10 })).toEqual({ deleted: 10 });
     expect(lastBody().method).toBe('DELETE');
   });
@@ -206,6 +212,18 @@ describe('Imprimur MCP tools', () => {
     });
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain('x/y need a setId');
+  });
+
+  it('add_frame and update_frame choose black and white, colour, or as its set', async () => {
+    expect(await call('add_frame', { name: 'Grey', width: 5, height: 7, unit: 'in', blackAndWhite: true })).toMatchObject({ blackAndWhite: true });
+    expect(lastBody().body).toMatchObject({ blackAndWhite: true });
+    await call('add_frame', { name: 'Plain', width: 5, height: 7, unit: 'in' });
+    expect(lastBody().body).not.toHaveProperty('blackAndWhite');
+
+    expect(await call('update_frame', { frameId: 2, blackAndWhite: false })).toMatchObject({ blackAndWhite: false });
+    expect(lastBody()).toEqual({ method: 'PATCH', path: '/frames/2', body: { blackAndWhite: false } });
+    expect(await call('update_frame', { frameId: 2, blackAndWhite: null })).toMatchObject({ blackAndWhite: null });
+    expect(lastBody().body).toEqual({ blackAndWhite: null });
   });
 
   it('update_frame uses the frame\'s own unit when none is given', async () => {
@@ -273,7 +291,7 @@ describe('describeFrame', () => {
       }),
     ).toEqual({
       id: 1, name: 'A', unit: 'in', width: 3.94, height: 5, setId: 2, x: 0.5, y: 0,
-      openingWidth: 3, openingHeight: 4, photoAssignedAt: null, photoCropped: false,
+      openingWidth: 3, openingHeight: 4, photoAssignedAt: null, photoCropped: false, blackAndWhite: null,
     });
   });
 });
