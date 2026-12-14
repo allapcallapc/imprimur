@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -12,6 +13,7 @@ import 'package:imprimur/services/frame_service.dart';
 import '../support/fake_backend.dart';
 import '../support/fake_photo_picker.dart';
 import '../support/fake_secure_storage_platform.dart';
+import '../support/photo_finders.dart';
 
 void main() {
   setUp(() {
@@ -270,8 +272,8 @@ void main() {
       return backend;
     }
 
-    final coupleGrey = find.byKey(const ValueKey('photo-bw-2'));
-    final dogGrey = find.byKey(const ValueKey('photo-bw-3'));
+    final coupleGrey = greyPhoto(2);
+    final dogGrey = greyPhoto(3);
 
     Future<void> toggle(WidgetTester tester) async {
       await tester.tap(find.byType(PopupMenuButton<String>));
@@ -325,6 +327,30 @@ void main() {
       }
       await tester.pump(); // Its photo, already downloaded.
       expect(find.descendant(of: find.byType(CropScreen), matching: coupleGrey), findsOneWidget);
+    });
+
+    testWidgets('shows the change at once, and ignores the menu item until it is saved', (tester) async {
+      final backend = photoWall();
+      await pumpSet(tester, backend);
+      final reply = Completer<void>();
+      backend.hold = reply.future;
+
+      await toggle(tester);
+      expect(coupleGrey, findsOneWidget);
+
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      final item = tester.widget<CheckedPopupMenuItem<String>>(find.byType(CheckedPopupMenuItem<String>));
+      expect(item.checked, isTrue);
+      expect(item.enabled, isFalse);
+      await tester.tapAt(Offset.zero); // Close the menu.
+      await tester.pumpAndSettle();
+
+      reply.complete();
+      await tester.pumpAndSettle();
+      expect(backend.requestsTo('PATCH', '/sets/1'), hasLength(1));
+      expect(backend.sets.first['blackAndWhite'], isTrue);
+      expect(coupleGrey, findsOneWidget);
     });
 
     testWidgets('a failed change says so and leaves the photos as they were', (tester) async {

@@ -115,6 +115,17 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
     async ({ name, blackAndWhite }) => run(() => client.addSet(name, blackAndWhite)),
   );
 
+  // Kept for clients that know it: update_set does this and more.
+  server.registerTool(
+    'rename_set',
+    {
+      title: 'Rename set',
+      description: 'Renames a set (update_set can also change its black-and-white default).',
+      inputSchema: { setId: id('set'), name: name('Living room wall') },
+    },
+    async ({ setId, name }) => run(() => client.updateSet(setId, { name })),
+  );
+
   server.registerTool(
     'update_set',
     {

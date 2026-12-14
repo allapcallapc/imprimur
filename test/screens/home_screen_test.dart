@@ -19,6 +19,7 @@ import '../support/fake_backend.dart';
 import '../support/fake_photo_picker.dart';
 import '../support/fake_secure_storage_platform.dart';
 import '../support/localized_app.dart';
+import '../support/photo_finders.dart';
 
 void main() {
   late FakeSecureStoragePlatform storage;
@@ -273,10 +274,10 @@ void main() {
 
     // The set's preview follows the set; loose frames are color unless
     // they say otherwise.
-    expect(find.byKey(const ValueKey('photo-bw-2')), findsOneWidget);
-    expect(find.byKey(const ValueKey('photo-bw-3')), findsOneWidget);
+    expect(greyPhoto(2), findsOneWidget);
+    expect(greyPhoto(3), findsOneWidget);
     expect(find.byKey(const ValueKey('photo-4')), findsOneWidget);
-    expect(find.byKey(const ValueKey('photo-bw-4')), findsNothing);
+    expect(greyPhoto(4), findsNothing);
   });
 
   testWidgets('replaces and removes a frame\'s photo', (tester) async {

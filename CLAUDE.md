@@ -176,7 +176,7 @@ draws the photo through a greyscale `ColorFilter` (Rec. 709 luma) - on the
 wall, the home screen, the frame menu and the crop screen. The stored photo
 is never changed, so going back to colour loses nothing; printing will
 convert it the same way. `PATCH /sets/:id` now takes `name` and/or
-`blackAndWhite`; the MCP server's `rename_set` became `update_set`.
+`blackAndWhite`; the MCP server gained `update_set` (`rename_set` stays).
 
 Still to come: an exact-size printable PDF, and a history of which photo
 was in which frame.

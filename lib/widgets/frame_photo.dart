@@ -123,21 +123,20 @@ class _FramePhotoState extends State<FramePhoto> {
             gaplessPlayback: true,
             errorBuilder: (context, error, stackTrace) => broken,
           );
-          // Always the same widgets around the image, zoomed or not, so
-          // starting to zoom doesn't rebuild it (a blank frame).
-          final cropped = ClipRect(
-            child: Transform.scale(
-              key: ValueKey('photo-zoom-${widget.frame.id}'),
-              scale: crop.zoom,
-              alignment: alignment,
-              child: image,
-            ),
-          );
-          if (!widget.blackAndWhite) return cropped;
+          // Always the same widgets around the image, zoomed or not, grey
+          // or not, so starting to zoom or switching to black and white
+          // doesn't rebuild it (a blank frame).
           return ColorFiltered(
-            key: ValueKey('photo-bw-${widget.frame.id}'),
-            colorFilter: greyscale,
-            child: cropped,
+            key: ValueKey('photo-filter-${widget.frame.id}'),
+            colorFilter: widget.blackAndWhite ? greyscale : unchangedColors,
+            child: ClipRect(
+              child: Transform.scale(
+                key: ValueKey('photo-zoom-${widget.frame.id}'),
+                scale: crop.zoom,
+                alignment: alignment,
+                child: image,
+              ),
+            ),
           );
         },
       ),
@@ -151,6 +150,14 @@ const greyscale = ColorFilter.matrix(<double>[
   0.2126, 0.7152, 0.0722, 0, 0, //
   0.2126, 0.7152, 0.0722, 0, 0, //
   0.2126, 0.7152, 0.0722, 0, 0, //
+  0, 0, 0, 1, 0,
+]);
+
+/// Leaves a photo's colours as they are (in place of [greyscale]).
+const unchangedColors = ColorFilter.matrix(<double>[
+  1, 0, 0, 0, 0, //
+  0, 1, 0, 0, 0, //
+  0, 0, 1, 0, 0, //
   0, 0, 0, 1, 0,
 ]);
 

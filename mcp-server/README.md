@@ -100,6 +100,7 @@ itself is reachable, same check the connect screen and backend both use.
 | --- | --- | --- |
 | `list_sets` | `GET /sets` + `GET /frames` | Every set with its frames and their layout, plus the frames without a set. |
 | `add_set` | `POST /sets` | Returns the new set with its id. Colour unless `blackAndWhite` is true. |
+| `rename_set` | `PATCH /sets/:id` | Kept for older clients: `update_set` does this too. |
 | `update_set` | `PATCH /sets/:id` | Renames it and/or changes whether its photos are black and white by default. |
 | `delete_set` | `DELETE /sets/:id` | Its frames are kept, without a set. |
 | `list_frames` | `GET /frames` | Every frame, sorted by name, with `photoAssignedAt` (null: no photo). |

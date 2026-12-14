@@ -27,6 +27,10 @@ class FakeBackend {
   int? failWith;
   String? failCode;
 
+  /// When set, every answer waits for it (e.g. a Completer's future), to
+  /// see what the app does while a request is under way.
+  Future<void>? hold;
+
   late final http.Client client = MockClient(_handle);
 
   static Map<String, dynamic> _withDefaults(Map<String, dynamic> frame) => {
@@ -57,6 +61,7 @@ class FakeBackend {
 
   Future<http.Response> _handle(http.Request request) async {
     requests.add(request);
+    if (hold != null) await hold;
     if (failWith != null) {
       return _json({'error': 'Boom', 'code': ?failCode}, failWith!);
     }

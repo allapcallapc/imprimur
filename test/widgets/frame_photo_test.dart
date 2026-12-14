@@ -8,6 +8,7 @@ import 'package:imprimur/models/frame.dart';
 import 'package:imprimur/widgets/frame_photo.dart';
 
 import '../support/fake_photo_picker.dart';
+import '../support/photo_finders.dart';
 
 Frame frame({String assignedAt = 't1'}) => Frame(
       id: 1,
@@ -204,15 +205,18 @@ void main() {
 
   testWidgets('draws the photo in grey only when asked', (tester) async {
     Future<PhotoData> load(Frame f) async => (bytes: onePixelPng, assignedAt: f.photoAssignedAt!);
-    final grey = find.byKey(const ValueKey('photo-bw-1'));
+    final grey = greyPhoto(1);
 
     await pump(tester, FramePhoto(frame: frame(), load: load));
     await tester.pump();
     expect(grey, findsNothing);
 
+    final shown = tester.state(find.byKey(const ValueKey('photo-1')));
+
     await pump(tester, FramePhoto(frame: frame(), load: load, blackAndWhite: true));
-    await tester.pump();
     expect(tester.widget<ColorFiltered>(grey).colorFilter, greyscale);
+    // The same image, not rebuilt (which would blank it for a moment).
+    expect(tester.state(find.byKey(const ValueKey('photo-1'))), same(shown));
     // Still the cropped photo inside.
     expect(find.descendant(of: grey, matching: find.byKey(const ValueKey('photo-1'))), findsOneWidget);
   });

@@ -170,16 +170,28 @@ class _SetScreenState extends State<SetScreen> {
     }
   }
 
+  /// Whether a change of the set's black-and-white default is being saved:
+  /// the menu item waits for it, so two quick taps can't both send the same
+  /// value.
+  bool _savingBlackAndWhite = false;
+
   /// Switches the set's default between black and white and colour (its
-  /// frames that chose one themselves keep it).
+  /// frames that chose one themselves keep it). Shown at once, and put
+  /// back if saving fails.
   Future<void> _toggleBlackAndWhite() async {
+    if (_savingBlackAndWhite) return;
+    final before = _set;
+    _savingBlackAndWhite = true;
+    _replaceSet(FrameSet(id: before.id, name: before.name, blackAndWhite: !before.blackAndWhite));
     try {
-      final saved = await _service.setBlackAndWhite(_set.id, !_set.blackAndWhite);
-      if (!mounted) return;
-      _replaceSet(saved);
+      final saved = await _service.setBlackAndWhite(before.id, !before.blackAndWhite);
+      if (mounted) _replaceSet(saved);
     } catch (e) {
       if (!mounted) return;
+      _replaceSet(before);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.describeError(e))));
+    } finally {
+      _savingBlackAndWhite = false;
     }
   }
 
@@ -219,6 +231,7 @@ class _SetScreenState extends State<SetScreen> {
               CheckedPopupMenuItem(
                 value: 'black-and-white',
                 checked: _set.blackAndWhite,
+                enabled: !_savingBlackAndWhite,
                 child: Text(l10n.blackAndWhitePhotos),
               ),
               PopupMenuItem(value: 'delete', child: Text(l10n.deleteSet)),

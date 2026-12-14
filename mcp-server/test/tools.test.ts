@@ -112,6 +112,7 @@ describe('Imprimur MCP tools', () => {
       'list_frames',
       'list_sets',
       'remove_frame_photo',
+      'rename_set',
       'update_frame',
       'update_set',
     ]);
@@ -157,6 +158,9 @@ describe('Imprimur MCP tools', () => {
     expect(lastBody()).toEqual({ method: 'PATCH', path: '/sets/10', body: { name: 'Stairs' } });
     expect(await call('update_set', { setId: 10, blackAndWhite: true })).toMatchObject({ blackAndWhite: true });
     expect(lastBody().body).toEqual({ blackAndWhite: true });
+    // The older rename_set still works.
+    expect(await call('rename_set', { setId: 10, name: 'Hall' })).toMatchObject({ name: 'Hall' });
+    expect(lastBody()).toEqual({ method: 'PATCH', path: '/sets/10', body: { name: 'Hall' } });
     expect(await call('delete_set', { setId: 10 })).toEqual({ deleted: 10 });
     expect(lastBody().method).toBe('DELETE');
   });
