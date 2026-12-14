@@ -1,4 +1,6 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show Offset, Size;
 
 /// A downloaded photo: its image bytes, and which of the frame's photos
 /// they are (the frame's photoAssignedAt when they were downloaded - see
@@ -39,15 +41,108 @@ enum LengthUnit {
   }
 }
 
-/// One picture frame on the user's wall: its outer size, and - when it's
-/// hung in a [FrameSet] - where it sits in that set (millimetres from the
-/// set's top-left corner). It may have a photo opening (see
-/// [openingWidthMm]) and hold a photo (see [photoAssignedAt]).
+/// Which part of a frame's photo shows in its opening (see the backend's
+/// 0005 migration): the photo scaled to just cover the opening, zoomed by
+/// [zoom] (1: not zoomed), with [x]/[y] from -1 (its left/top edge)
+/// through 0 (its centre) to 1 (its right/bottom edge) - Flutter's
+/// BoxFit.cover and Alignment. So it never points outside the photo, and
+/// still means something if the opening changes shape.
+class PhotoCrop {
+  const PhotoCrop({this.zoom = 1, this.x = 0, this.y = 0});
+
+  /// Centred, not zoomed: what a photo shows until it's cropped.
+  static const centred = PhotoCrop();
+
+  /// Most a photo can be zoomed into (the backend allows the same).
+  static const maxZoom = 20.0;
+
+  final double zoom;
+  final double x;
+  final double y;
+
+  factory PhotoCrop.fromJson(Map<String, dynamic> json) => PhotoCrop(
+        zoom: (json['zoom'] as num).toDouble(),
+        x: (json['x'] as num).toDouble(),
+        y: (json['y'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {'zoom': zoom, 'x': x, 'y': y};
+
+  /// The size the whole photo ([photo], any unit) is drawn at to fill a
+  /// [box] with this crop: just covering it, times [zoom].
+  Size drawnSize(Size photo, Size box) {
+    final cover = math.max(box.width / photo.width, box.height / photo.height);
+    return photo * (cover * zoom);
+  }
+
+  /// This crop with the photo dragged by [delta] (box pixels) inside a
+  /// [box] showing a [photo] - so the part under the finger follows it -
+  /// stopped at the photo's edges.
+  PhotoCrop dragged(Offset delta, Size photo, Size box) {
+    final drawn = drawnSize(photo, box);
+    // The photo's left edge sits (x + 1) / 2 of its overflow left of the
+    // box's: moving it right by d takes 2d / overflow off x.
+    double along(double value, double d, double overflow) =>
+        overflow <= 0 ? value : (value - 2 * d / overflow).clamp(-1.0, 1.0);
+    return PhotoCrop(
+      zoom: zoom,
+      x: along(x, delta.dx, drawn.width - box.width),
+      y: along(y, delta.dy, drawn.height - box.height),
+    );
+  }
+
+  /// This crop zoomed to [newZoom] (kept between 1 and [maxZoom]), keeping
+  /// the point at [focal] (box pixels; the box's centre by default) still,
+  /// as far as the photo's edges allow.
+  PhotoCrop zoomedTo(double newZoom, Size photo, Size box, {Offset? focal}) {
+    final target = newZoom.clamp(1.0, maxZoom);
+    final point = focal ?? box.center(Offset.zero);
+    // Where [point] is on the photo (0..1 across it), now.
+    final before = drawnSize(photo, box);
+    final left = (x + 1) / 2 * (before.width - box.width);
+    final top = (y + 1) / 2 * (before.height - box.height);
+    final u = (left + point.dx) / before.width;
+    final v = (top + point.dy) / before.height;
+    // Put the same spot of the photo back under [point].
+    final after = PhotoCrop(zoom: target).drawnSize(photo, box);
+    double align(double offset, double overflow) =>
+        overflow <= 0 ? 0 : (2 * offset / overflow - 1).clamp(-1.0, 1.0);
+    return PhotoCrop(
+      zoom: target,
+      x: align(u * after.width - point.dx, after.width - box.width),
+      y: align(v * after.height - point.dy, after.height - box.height),
+    );
+  }
+
+  /// How many of the photo's pixels ([photoPixels], its full size) per
+  /// inch a print of a [printMm] opening would get with this crop.
+  double pixelsPerInch(Size photoPixels, Size printMm) {
+    final drawn = drawnSize(photoPixels, printMm);
+    // Photo pixels per millimetre of the print, times 25.4.
+    return photoPixels.width / drawn.width * 25.4;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is PhotoCrop && other.zoom == zoom && other.x == x && other.y == y;
+
+  @override
+  int get hashCode => Object.hash(zoom, x, y);
+
+  @override
+  String toString() => 'PhotoCrop(zoom: $zoom, x: $x, y: $y)';
+}
+
 /// How far over the frame's size a photo opening may be typed and still
 /// count as the whole frame: sizes are shown rounded to 2 decimals, up to
 /// 0.005 in (0.127 mm) off. The backend allows the same.
 const openingToleranceMm = 0.2;
 
+/// One picture frame on the user's wall: its outer size, and - when it's
+/// hung in a [FrameSet] - where it sits in that set (millimetres from the
+/// set's top-left corner). It may have a photo opening (see
+/// [openingWidthMm]) and hold a photo (see [photoAssignedAt]), cropped to
+/// the opening (see [photoCrop]).
 class Frame {
   const Frame({
     required this.id,
@@ -61,6 +156,7 @@ class Frame {
     this.openingWidthMm,
     this.openingHeightMm,
     this.photoAssignedAt,
+    this.photoCrop,
   });
 
   final int id;
@@ -92,6 +188,18 @@ class Frame {
 
   bool get hasPhoto => photoAssignedAt != null;
 
+  /// How the photo is cropped to [photoAspectRatio]'s shape, or null when
+  /// it's not been cropped (see [crop]). Cleared with every new photo.
+  final PhotoCrop? photoCrop;
+
+  /// The photo's crop: [photoCrop], else centred and not zoomed.
+  PhotoCrop get crop => photoCrop ?? PhotoCrop.centred;
+
+  /// The size the photo is printed at, in millimetres: the opening, else
+  /// the whole frame.
+  Size get photoSizeMm =>
+      hasOpening ? Size(openingWidthMm!, openingHeightMm!) : Size(widthMm, heightMm);
+
   factory Frame.fromJson(Map<String, dynamic> json) => Frame(
         id: (json['id'] as num).toInt(),
         name: json['name'] as String,
@@ -104,6 +212,9 @@ class Frame {
         openingWidthMm: (json['openingWidthMm'] as num?)?.toDouble(),
         openingHeightMm: (json['openingHeightMm'] as num?)?.toDouble(),
         photoAssignedAt: json['photoAssignedAt'] as String?,
+        photoCrop: json['photoCrop'] == null
+            ? null
+            : PhotoCrop.fromJson(json['photoCrop'] as Map<String, dynamic>),
       );
 
   Map<String, dynamic> toJson() => {
@@ -118,6 +229,7 @@ class Frame {
         'openingWidthMm': openingWidthMm,
         'openingHeightMm': openingHeightMm,
         'photoAssignedAt': photoAssignedAt,
+        'photoCrop': photoCrop?.toJson(),
       };
 
   /// This frame moved to ([xMm], [yMm]) in its set.
@@ -133,6 +245,7 @@ class Frame {
         openingWidthMm: openingWidthMm,
         openingHeightMm: openingHeightMm,
         photoAssignedAt: photoAssignedAt,
+        photoCrop: photoCrop,
       );
 }
 

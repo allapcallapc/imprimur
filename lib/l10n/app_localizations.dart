@@ -254,6 +254,42 @@ abstract class AppLocalizations {
   /// **'Edit frame'**
   String get editFrame;
 
+  /// Frame menu item, and the title of the screen that chooses which part of the photo shows in the frame's opening.
+  ///
+  /// In en, this message translates to:
+  /// **'Crop photo'**
+  String get cropPhoto;
+
+  /// Crop screen: how to move and zoom the photo.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to choose what shows in the opening. Pinch or use the slider to zoom.'**
+  String get cropHint;
+
+  /// Crop screen: label of the zoom slider.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom'**
+  String get cropZoom;
+
+  /// Crop screen: button putting the photo back centred and not zoomed.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get cropReset;
+
+  /// Crop screen: the photo has enough pixels for its print size.
+  ///
+  /// In en, this message translates to:
+  /// **'{ppi} pixels per inch printed at {size}: sharp.'**
+  String printResolutionGood(int ppi, String size);
+
+  /// Crop screen: warning that the cropped photo has too few pixels for its print size.
+  ///
+  /// In en, this message translates to:
+  /// **'Only {ppi} pixels per inch printed at {size}: it may look blurry. Zoom out, or choose a larger photo.'**
+  String printResolutionLow(int ppi, String size);
+
   /// When the gallery cannot be opened (e.g. access denied).
   ///
   /// In en, this message translates to:
@@ -709,6 +745,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not load the photo.'**
   String get errorLoadPhoto;
+
+  /// Saving a photo's crop failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the crop.'**
+  String get errorSaveCrop;
 
   /// Loading sets failed.
   ///

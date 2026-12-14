@@ -10,19 +10,21 @@ import '../theme/app_colors.dart';
 /// Loads a frame's photo - FrameService.photo, which caches it.
 typedef PhotoLoader = Future<PhotoData> Function(Frame frame);
 
-/// [frame]'s photo, filling the space it's given (cropped to fit, centred).
-/// Shows a placeholder while it downloads and an icon if it can't be
-/// loaded. The frame must have a photo.
+/// [frame]'s photo, filling the space it's given, cropped as the frame says
+/// ([Frame.crop]) or as [crop] says when given (the crop screen, while it's
+/// being chosen). Shows a placeholder while it downloads and an icon if it
+/// can't be loaded. The frame must have a photo.
 ///
 /// The photo is requested once per photo (when the widget is created, or
 /// the frame gets another photo), not on every rebuild - the wall rebuilds
 /// on every drag movement. A failed download is tried again when the frame
 /// is reloaded (a new [Frame] for it), e.g. on pull-to-refresh.
 class FramePhoto extends StatefulWidget {
-  const FramePhoto({super.key, required this.frame, required this.load});
+  const FramePhoto({super.key, required this.frame, required this.load, this.crop});
 
   final Frame frame;
   final PhotoLoader load;
+  final PhotoCrop? crop;
 
   @override
   State<FramePhoto> createState() => _FramePhotoState();
@@ -31,6 +33,11 @@ class FramePhoto extends StatefulWidget {
 class _FramePhotoState extends State<FramePhoto> {
   late Future<PhotoData> _photo;
   bool _failed = false;
+
+  /// The frame's crop for the photo it was set for ([_cropPhoto]): while a
+  /// replaced photo downloads, the previous one keeps the crop made for it.
+  PhotoCrop _crop = PhotoCrop.centred;
+  String? _cropPhoto;
 
   @override
   void initState() {
@@ -79,8 +86,19 @@ class _FramePhotoState extends State<FramePhoto> {
           // never the frame's (possibly newer, or older) one.
           final photo = snapshot.data;
           if (photo == null) return placeholder;
-          final dpr = MediaQuery.devicePixelRatioOf(context);
-          return Image(
+          if (photo.assignedAt == widget.frame.photoAssignedAt) {
+            _crop = widget.frame.crop;
+            _cropPhoto = photo.assignedAt;
+          } else if (_cropPhoto != photo.assignedAt) {
+            _crop = PhotoCrop.centred;
+          }
+          final crop = widget.crop ?? _crop;
+          final dpr = MediaQuery.devicePixelRatioOf(context) * decodeZoomFor(crop.zoom);
+          // Covering the box with the crop's part of the photo lined up
+          // with the box (BoxFit.cover + Alignment), then zoomed about that
+          // same point: see PhotoCrop.
+          final alignment = Alignment(crop.x, crop.y);
+          final image = Image(
             key: ValueKey('photo-${widget.frame.id}'),
             image: _CoverResizedImage(
               photo.bytes,
@@ -91,13 +109,36 @@ class _FramePhotoState extends State<FramePhoto> {
               height: constraints.hasBoundedHeight ? (constraints.maxHeight * dpr).ceilToDouble() : 0,
             ),
             fit: BoxFit.cover,
+            alignment: alignment,
             gaplessPlayback: true,
             errorBuilder: (context, error, stackTrace) => broken,
+          );
+          // Always the same widgets around the image, zoomed or not, so
+          // starting to zoom doesn't rebuild it (a blank frame).
+          return ClipRect(
+            child: Transform.scale(
+              key: ValueKey('photo-zoom-${widget.frame.id}'),
+              scale: crop.zoom,
+              alignment: alignment,
+              child: image,
+            ),
           );
         },
       ),
     );
   }
+}
+
+/// How much larger than its box a photo zoomed by [zoom] is decoded, so it
+/// stays sharp: [zoom] rounded up to the next step of 1, 1.41, 2, 2.83, 4...
+/// (at most PhotoCrop.maxZoom), so pinching doesn't decode it again at
+/// every step yet never decodes it more than twice as many pixels as it
+/// needs.
+@visibleForTesting
+double decodeZoomFor(double zoom) {
+  if (zoom <= 1) return 1;
+  final steps = (2 * math.log(zoom) / math.ln2 - 1e-9).ceil();
+  return math.min(math.pow(2, steps / 2).toDouble(), PhotoCrop.maxZoom);
 }
 
 /// [bytes] decoded just large enough to cover a [width] × [height] box (in

@@ -8,13 +8,15 @@ import '../services/frame_service.dart';
 import '../services/photo_picker.dart';
 import '../widgets/frame_dialog.dart';
 import '../widgets/frame_photo.dart';
+import 'crop_screen.dart';
 
 // Frame create/edit/delete and photo flows shared by the home and set
 // screens. Each returns true when something changed on the backend, so the
 // caller knows to reload. Errors are shown in a snackbar.
 
 /// What tapping a frame opens: its photo (if any) and what can be done
-/// with it - choose or replace the photo, remove it, or edit the frame.
+/// with it - choose or replace the photo, crop it, remove it, or edit the
+/// frame.
 Future<bool> showFrameActions(
   BuildContext context,
   FrameService service,
@@ -42,10 +44,9 @@ Future<bool> showFrameActions(
                 constraints: BoxConstraints(
                   maxHeight: MediaQuery.sizeOf(context).height * 0.4,
                 ),
-                // The opening's shape (else the frame's), so the preview
-                // shows roughly what will be visible in it (exact cropping
-                // comes later). Centred so a tall one can be narrower than
-                // the sheet.
+                // The opening's shape (else the frame's) and the photo's
+                // crop, so the preview shows what will be visible in it.
+                // Centred so a tall one can be narrower than the sheet.
                 child: Center(
                   child: AspectRatio(
                     aspectRatio: frame.photoAspectRatio,
@@ -59,6 +60,12 @@ Future<bool> showFrameActions(
             title: Text(frame.hasPhoto ? l10n.replacePhoto : l10n.choosePhoto),
             onTap: () => Navigator.pop(context, 'photo'),
           ),
+          if (frame.hasPhoto)
+            ListTile(
+              leading: const Icon(Icons.crop),
+              title: Text(l10n.cropPhoto),
+              onTap: () => Navigator.pop(context, 'crop'),
+            ),
           if (frame.hasPhoto)
             ListTile(
               leading: const Icon(Icons.hide_image_outlined),
@@ -77,6 +84,7 @@ Future<bool> showFrameActions(
   if (!context.mounted) return false;
   return switch (choice) {
     'photo' => choosePhoto(context, service, picker, frame),
+    'crop' => showCropScreen(context, service, frame),
     'remove-photo' => removePhoto(context, service, frame),
     'edit' => editFrame(context, service, sets, frame),
     _ => Future.value(false),

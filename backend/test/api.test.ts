@@ -51,6 +51,7 @@ interface FrameJson {
   openingWidthMm: number | null;
   openingHeightMm: number | null;
   photoAssignedAt: string | null;
+  photoCrop: { zoom: number; x: number; y: number } | null;
 }
 
 interface SetJson {
@@ -605,5 +606,88 @@ describe("photos", () => {
     await putPhoto(frame.id, JPEG);
     expect((await api("DELETE", `/frames/${frame.id}`)).status).toBe(204);
     expect((await getPhoto(frame.id)).status).toBe(404);
+  });
+});
+
+describe("photo crops", () => {
+  async function framedPhoto(name: string): Promise<FrameJson> {
+    const frame = await createFrame({ name });
+    return json<FrameJson>(await putPhoto(frame.id, JPEG));
+  }
+
+  function crop(frame: FrameJson, photoCrop: unknown, photoAssignedAt = frame.photoAssignedAt) {
+    return api("PATCH", `/frames/${frame.id}`, { photoCrop, photoAssignedAt });
+  }
+
+  test("a photo starts uncropped", async () => {
+    const frame = await framedPhoto("Fresh");
+    expect(frame.photoCrop).toBeNull();
+  });
+
+  test("stores a crop, keeps it through other edits, and resets it", async () => {
+    const frame = await framedPhoto("Cropped");
+    const res = await crop(frame, { zoom: 2.5, x: -0.4, y: 1 });
+    expect(res.status).toBe(200);
+    expect(await json(res)).toMatchObject({ photoCrop: { zoom: 2.5, x: -0.4, y: 1 } });
+
+    await api("PATCH", `/frames/${frame.id}`, { name: "Renamed", widthMm: 300, openingWidthMm: 100, openingHeightMm: 100 });
+    const kept = (await listFrames()).find((f) => f.id === frame.id)!;
+    expect(kept.photoCrop).toEqual({ zoom: 2.5, x: -0.4, y: 1 });
+
+    const reset = await crop(frame, null);
+    expect(await json(reset)).toMatchObject({ photoCrop: null });
+  });
+
+  test("a new photo, or removing it, clears the crop", async () => {
+    const frame = await framedPhoto("Replaced");
+    await crop(frame, { zoom: 2, x: 0.5, y: 0 });
+    const replaced = await json<FrameJson>(await putPhoto(frame.id, PNG));
+    expect(replaced.photoCrop).toBeNull();
+
+    await crop(replaced, { zoom: 2, x: 0.5, y: 0 });
+    const removed = await json<FrameJson>(await api("DELETE", `/frames/${frame.id}/photo`));
+    expect(removed.photoCrop).toBeNull();
+  });
+
+  test("is refused for another photo than the frame's", async () => {
+    const frame = await framedPhoto("Stale");
+    const replaced = await json<FrameJson>(await putPhoto(frame.id, PNG));
+    const stale = await crop(frame, { zoom: 2, x: 0, y: 0 });
+    expect(stale.status).toBe(409);
+    expect(await json(stale)).toMatchObject({ code: "photo_changed" });
+    // The current photo can still be cropped.
+    expect((await crop(replaced, { zoom: 2, x: 0, y: 0 })).status).toBe(200);
+  });
+
+  test("needs a photo, and the photo it was made for", async () => {
+    const bare = await createFrame({ name: "Bare" });
+    const none = await api("PATCH", `/frames/${bare.id}`, {
+      photoCrop: { zoom: 1, x: 0, y: 0 },
+      photoAssignedAt: "2026-01-01T00:00:00.000Z",
+    });
+    expect(none.status).toBe(409);
+    expect(await json(none)).toMatchObject({ code: "photo_missing" });
+
+    const frame = await framedPhoto("Unsaid");
+    const unsaid = await api("PATCH", `/frames/${frame.id}`, { photoCrop: { zoom: 1, x: 0, y: 0 } });
+    expect(unsaid.status).toBe(400);
+  });
+
+  test("rejects an invalid crop", async () => {
+    const frame = await framedPhoto("Invalid");
+    const invalid = [
+      { zoom: 0.5, x: 0, y: 0 },
+      { zoom: 21, x: 0, y: 0 },
+      { zoom: 2, x: 1.5, y: 0 },
+      { zoom: 2, x: 0, y: -1.01 },
+      { zoom: 2, x: 0 },
+      { zoom: "2", x: 0, y: 0 },
+      "centre",
+    ];
+    for (const photoCrop of invalid) {
+      const res = await crop(frame, photoCrop);
+      expect(res.status, JSON.stringify(photoCrop)).toBe(400);
+    }
+    expect((await listFrames()).find((f) => f.id === frame.id)!.photoCrop).toBeNull();
   });
 });

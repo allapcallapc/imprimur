@@ -114,6 +114,48 @@
   "@editFrame": {
     "description": "Frame menu item; also the frame dialog title when editing."
   },
+  "cropPhoto": "Crop photo",
+  "@cropPhoto": {
+    "description": "Frame menu item, and the title of the screen that chooses which part of the photo shows in the frame's opening."
+  },
+  "cropHint": "Drag to choose what shows in the opening. Pinch or use the slider to zoom.",
+  "@cropHint": {
+    "description": "Crop screen: how to move and zoom the photo."
+  },
+  "cropZoom": "Zoom",
+  "@cropZoom": {
+    "description": "Crop screen: label of the zoom slider."
+  },
+  "cropReset": "Reset",
+  "@cropReset": {
+    "description": "Crop screen: button putting the photo back centred and not zoomed."
+  },
+  "printResolutionGood": "{ppi} pixels per inch printed at {size}: sharp.",
+  "@printResolutionGood": {
+    "description": "Crop screen: the photo has enough pixels for its print size.",
+    "placeholders": {
+      "ppi": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String",
+        "example": "7.5 × 9.5 in"
+      }
+    }
+  },
+  "printResolutionLow": "Only {ppi} pixels per inch printed at {size}: it may look blurry. Zoom out, or choose a larger photo.",
+  "@printResolutionLow": {
+    "description": "Crop screen: warning that the cropped photo has too few pixels for its print size.",
+    "placeholders": {
+      "ppi": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String",
+        "example": "7.5 × 9.5 in"
+      }
+    }
+  },
   "couldNotOpenPhotos": "Could not open your photos.",
   "@couldNotOpenPhotos": {
     "description": "When the gallery cannot be opened (e.g. access denied)."
@@ -477,6 +519,10 @@
   "errorLoadPhoto": "Could not load the photo.",
   "@errorLoadPhoto": {
     "description": "Downloading a photo failed."
+  },
+  "errorSaveCrop": "Could not save the crop.",
+  "@errorSaveCrop": {
+    "description": "Saving a photo's crop failed."
   },
   "errorLoadSets": "Could not load sets.",
   "@errorLoadSets": {

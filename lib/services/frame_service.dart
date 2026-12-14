@@ -17,6 +17,7 @@ enum FrameRequest {
   savePhoto('Could not save the photo.'),
   removePhoto('Could not remove the photo.'),
   loadPhoto('Could not load the photo.'),
+  saveCrop('Could not save the crop.'),
   loadSets('Could not load sets.'),
   addSet('Could not add the set.'),
   renameSet('Could not rename the set.'),
@@ -117,13 +118,26 @@ class FrameService {
   Future<Frame> assignFrame(int id, int? setId) =>
       _patchFrame(id, {'setId': setId});
 
-  Future<Frame> _patchFrame(int id, Map<String, dynamic> changes) async {
+  /// Crops [frame]'s photo with [crop], or back to the default (centred,
+  /// not zoomed) when [crop] is null. Refused (code photo_changed) if the
+  /// frame has another photo than [frame]'s by then.
+  Future<Frame> cropPhoto(Frame frame, PhotoCrop? crop) => _patchFrame(
+        frame.id,
+        {'photoCrop': crop?.toJson(), 'photoAssignedAt': frame.photoAssignedAt},
+        request: FrameRequest.saveCrop,
+      );
+
+  Future<Frame> _patchFrame(
+    int id,
+    Map<String, dynamic> changes, {
+    FrameRequest request = FrameRequest.saveFrame,
+  }) async {
     final response = await _httpClient.patch(
       _uri('/frames/$id'),
       headers: _connection.authHeaders,
       body: jsonEncode(changes),
     );
-    _check(response, 200, FrameRequest.saveFrame);
+    _check(response, 200, request);
     return Frame.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
 

@@ -35,7 +35,7 @@ async function connect(fetchImpl: typeof fetch): Promise<Client> {
 function fakeBackend() {
   const sets: FrameSet[] = [{ id: 1, name: 'Living room wall' }];
   const frames: Frame[] = [
-    { id: 2, name: 'Couple', widthMm: 279.4, heightMm: 355.6, unit: 'in', setId: 1, xMm: 0, yMm: 0, openingWidthMm: null, openingHeightMm: null, photoAssignedAt: '2026-12-01T10:00:00.000Z' },
+    { id: 2, name: 'Couple', widthMm: 279.4, heightMm: 355.6, unit: 'in', setId: 1, xMm: 0, yMm: 0, openingWidthMm: null, openingHeightMm: null, photoAssignedAt: '2026-12-01T10:00:00.000Z', photoCrop: { zoom: 2, x: 0, y: -0.5 } },
     { id: 3, name: 'Loose', widthMm: 300, heightMm: 400, unit: 'cm', setId: null, xMm: null, yMm: null, openingWidthMm: 200, openingHeightMm: 300, photoAssignedAt: null },
   ];
   const bodies: Array<{ method: string; path: string; body: Record<string, unknown> }> = [];
@@ -126,13 +126,13 @@ describe('Imprimur MCP tools', () => {
           frames: [
             {
               id: 2, name: 'Couple', unit: 'in', width: 11, height: 14, setId: 1, x: 0, y: 0,
-              openingWidth: null, openingHeight: null, photoAssignedAt: '2026-12-01T10:00:00.000Z',
+              openingWidth: null, openingHeight: null, photoAssignedAt: '2026-12-01T10:00:00.000Z', photoCropped: true,
             },
           ],
         },
       ],
       framesWithoutSet: [
-        { id: 3, name: 'Loose', unit: 'cm', width: 30, height: 40, setId: null, x: null, y: null, openingWidth: 20, openingHeight: 30, photoAssignedAt: null },
+        { id: 3, name: 'Loose', unit: 'cm', width: 30, height: 40, setId: null, x: null, y: null, openingWidth: 20, openingHeight: 30, photoAssignedAt: null, photoCropped: false },
       ],
     });
   });
@@ -273,7 +273,7 @@ describe('describeFrame', () => {
       }),
     ).toEqual({
       id: 1, name: 'A', unit: 'in', width: 3.94, height: 5, setId: 2, x: 0.5, y: 0,
-      openingWidth: 3, openingHeight: 4, photoAssignedAt: null,
+      openingWidth: 3, openingHeight: 4, photoAssignedAt: null, photoCropped: false,
     });
   });
 });

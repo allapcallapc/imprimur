@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { requirePassphrase } from "./auth";
-import type { Bindings, Frame, FrameRow, FrameSet, Unit } from "./types";
+import type { Bindings, Frame, FrameRow, FrameSet, PhotoCrop, Unit } from "./types";
 
 const MAX_NAME_LENGTH = 100;
 // Largest frame side, and furthest a frame can sit from its set's top-left
@@ -12,11 +12,15 @@ const MAX_POSITION_MM = 20000;
 // without a position (placed to the right of the set's other frames).
 const AUTO_PLACE_GAP_MM = 50;
 
+// Most a photo can be zoomed into when cropping it to its opening.
+const MAX_CROP_ZOOM = 20;
+
 // Largest photo accepted: a full-resolution phone photo is well under this.
 const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
 
 const FRAME_COLUMNS =
-  "id, name, width_mm, height_mm, unit, set_id, x_mm, y_mm, opening_width_mm, opening_height_mm, photo_key, photo_content_type, photo_assigned_at";
+  "id, name, width_mm, height_mm, unit, set_id, x_mm, y_mm, opening_width_mm, opening_height_mm, photo_key, photo_content_type, photo_assigned_at, " +
+  "photo_crop_zoom, photo_crop_x, photo_crop_y";
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -138,6 +142,27 @@ function parseOpening(
   };
 }
 
+/** A photo crop ({ zoom, x, y }, see PhotoCrop), or null for the default. */
+function parseCrop(value: unknown): PhotoCrop | null {
+  if (value === null) return null;
+  const crop = value as Record<string, unknown> | undefined;
+  const number = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+  if (
+    typeof crop !== "object" || crop === null ||
+    !number(crop.zoom) || !number(crop.x) || !number(crop.y)
+  ) {
+    throw new BadRequest("photoCrop must be { zoom, x, y } (numbers) or null.");
+  }
+  const { zoom, x, y } = crop as { zoom: number; x: number; y: number };
+  if (zoom < 1 || zoom > MAX_CROP_ZOOM) {
+    throw new BadRequest(`photoCrop.zoom must be between 1 and ${MAX_CROP_ZOOM}.`);
+  }
+  if (Math.abs(x) > 1 || Math.abs(y) > 1) {
+    throw new BadRequest("photoCrop.x and photoCrop.y must be between -1 and 1.");
+  }
+  return { zoom, x, y };
+}
+
 function parseUnit(value: unknown): Unit {
   if (value === "in" || value === "cm") return value;
   throw new BadRequest('unit must be "in" or "cm".');
@@ -187,6 +212,10 @@ function toFrame(row: FrameRow): Frame {
     openingWidthMm: row.opening_width_mm,
     openingHeightMm: row.opening_height_mm,
     photoAssignedAt: row.photo_assigned_at,
+    photoCrop:
+      row.photo_crop_zoom !== null && row.photo_crop_x !== null && row.photo_crop_y !== null
+        ? { zoom: row.photo_crop_zoom, x: row.photo_crop_x, y: row.photo_crop_y }
+        : null,
   };
 }
 
@@ -357,6 +386,9 @@ app.post("/frames", async (c) => {
 // Partial update: any of name, widthMm, heightMm, unit, setId, xMm, yMm,
 // and the opening (openingWidthMm + openingHeightMm together). A smaller
 // outer size must still hold the opening.
+// The photo's crop (photoCrop, or null for the default) is for one photo:
+// it comes with that photo's photoAssignedAt, and is refused
+// (409 photo_changed) if the frame has another photo by then.
 // Moving a frame to another set without giving a position places it to the
 // right of that set's frames; unassigning it (setId: null) clears its
 // position.
@@ -415,7 +447,25 @@ app.patch("/frames/:id", async (c) => {
   const sizeGiven =
     body.widthMm !== undefined || body.heightMm !== undefined ||
     body.openingWidthMm !== undefined || body.openingHeightMm !== undefined;
-  let guard = "";
+  const guards: string[] = [];
+  const guardValues: unknown[] = [];
+  const cropGiven = body.photoCrop !== undefined;
+  if (cropGiven) {
+    const crop = parseCrop(body.photoCrop);
+    const photo = body.photoAssignedAt;
+    if (typeof photo !== "string") {
+      throw new BadRequest("photoCrop needs the photoAssignedAt of the photo it crops.");
+    }
+    if (current.photo_assigned_at === null) {
+      return c.json({ error: "This frame has no photo.", code: "photo_missing" }, 409);
+    }
+    if (photo !== current.photo_assigned_at) return photoChanged(c);
+    write("photo_crop_zoom", crop?.zoom ?? null);
+    write("photo_crop_x", crop?.x ?? null);
+    write("photo_crop_y", crop?.y ?? null);
+    guards.push("photo_assigned_at = ?");
+    guardValues.push(photo);
+  }
   if (sizeGiven) {
     write("width_mm", widthMm);
     write("height_mm", heightMm);
@@ -423,23 +473,22 @@ app.patch("/frames/:id", async (c) => {
     write("opening_height_mm", opening?.heightMm ?? null);
     // Only if the size and opening checked above are still the frame's:
     // another edit meanwhile could make them not fit.
-    guard = " and width_mm = ? and height_mm = ? and opening_width_mm is ? and opening_height_mm is ?";
+    guards.push("width_mm = ?", "height_mm = ?", "opening_width_mm is ?", "opening_height_mm is ?");
+    guardValues.push(current.width_mm, current.height_mm, current.opening_width_mm, current.opening_height_mm);
   }
   if (columns.length === 0) return c.json(toFrame(current));
 
+  const guard = guards.map((g) => ` and ${g}`).join("");
   const row = await db
     .prepare(`update frames set ${columns.join(", ")} where id = ?${guard} returning ${FRAME_COLUMNS}`)
-    .bind(
-      ...values, id,
-      ...(sizeGiven
-        ? [current.width_mm, current.height_mm, current.opening_width_mm, current.opening_height_mm]
-        : []),
-    )
+    .bind(...values, id, ...guardValues)
     .first<FrameRow>();
   if (!row) {
-    return sizeGiven && (await findFrame(db, id))
-      ? c.json({ error: "The frame changed meanwhile. Try again.", code: "frame_changed" }, 409)
-      : c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
+    const now = guards.length > 0 ? await findFrame(db, id) : null;
+    if (!now) return c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
+    return cropGiven && now.photo_assigned_at !== current.photo_assigned_at
+      ? photoChanged(c)
+      : c.json({ error: "The frame changed meanwhile. Try again.", code: "frame_changed" }, 409);
   }
   return c.json(toFrame(row));
 });
@@ -500,7 +549,8 @@ app.put("/frames/:id/photo", async (c) => {
     row = await db
       .prepare(
         `update frames set photo_key = ?, photo_content_type = ?,
-           photo_assigned_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+           photo_assigned_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+           photo_crop_zoom = null, photo_crop_x = null, photo_crop_y = null
          where id = ? and photo_key is ?
          returning ${FRAME_COLUMNS}`,
       )
@@ -516,12 +566,16 @@ app.put("/frames/:id/photo", async (c) => {
     // uploaded.
     deletePhotoLater(c, key);
     return (await findFrame(db, id))
-      ? c.json({ error: "The frame's photo changed meanwhile. Try again.", code: "photo_changed" }, 409)
+      ? photoChanged(c)
       : c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
   }
   if (current.photo_key) deletePhotoLater(c, current.photo_key);
   return c.json(toFrame(row));
 });
+
+function photoChanged(c: { json: (body: unknown, status: 409) => Response }) {
+  return c.json({ error: "The frame's photo changed meanwhile. Try again.", code: "photo_changed" }, 409);
+}
 
 function photoTooLarge(c: { json: (body: unknown, status: 413) => Response }) {
   return c.json(
@@ -572,7 +626,8 @@ app.delete("/frames/:id/photo", async (c) => {
   const row = await db
     .prepare(
       `update frames set photo_key = null, photo_content_type = null,
-         photo_assigned_at = null
+         photo_assigned_at = null,
+         photo_crop_zoom = null, photo_crop_x = null, photo_crop_y = null
        where id = ? and photo_key = ?
        returning ${FRAME_COLUMNS}`,
     )
@@ -580,7 +635,7 @@ app.delete("/frames/:id/photo", async (c) => {
     .first<FrameRow>();
   if (!row) {
     return (await findFrame(db, id))
-      ? c.json({ error: "The frame's photo changed meanwhile. Try again.", code: "photo_changed" }, 409)
+      ? photoChanged(c)
       : c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
   }
   deletePhotoLater(c, current.photo_key);

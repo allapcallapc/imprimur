@@ -22,6 +22,9 @@ export interface Frame {
   openingHeightMm: number | null;
   /** When the frame's current photo was assigned (ISO 8601), or null. */
   photoAssignedAt: string | null;
+  /** How the photo is cropped to the opening (chosen in the app), or null
+   * for the default: centred, not zoomed. Absent from older backends. */
+  photoCrop?: { zoom: number; x: number; y: number } | null;
 }
 
 export interface FrameSet {
