@@ -137,6 +137,25 @@ void main() {
     expect(find.byType(CropScreen), findsNothing);
   });
 
+  testWidgets('another save error keeps the screen open', (tester) async {
+    await setUpBackend(tester);
+    await pumpOpener(tester);
+    await waitForPhoto(tester);
+    backend.failWith = 500;
+
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Boom (HTTP 500)'), findsOneWidget);
+    expect(find.byType(CropScreen), findsOneWidget);
+  });
+
+  testWidgets('reads the size of a photo', (tester) async {
+    final bytes = await png(tester, 300, 200);
+    final size = await tester.runAsync(() => photoPixelSize(bytes));
+    expect(size, const Size(300, 200));
+  });
+
   testWidgets('dragging moves the photo; Reset centres it again', (tester) async {
     await setUpBackend(tester, crop: {'zoom': 2.0, 'x': 0.0, 'y': 0.0});
     await pumpOpener(tester);
@@ -186,7 +205,7 @@ void main() {
     expect(shownCrop(tester).zoom, greaterThan(1.5));
   });
 
-  testWidgets('a crop for a photo replaced meanwhile is refused, and the screen stays open', (tester) async {
+  testWidgets('a crop for a photo replaced meanwhile is refused, and the screen closes to reload', (tester) async {
     await setUpBackend(tester);
     await pumpOpener(tester);
     await waitForPhoto(tester);
@@ -198,7 +217,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text("The frame's photo changed meanwhile. Try again."), findsOneWidget);
-    expect(find.byType(CropScreen), findsOneWidget);
+    expect(find.byType(CropScreen), findsNothing);
+    expect(saved, isTrue); // The caller reloads the frame.
     expect(backend.frames.single['photoCrop'], isNull);
   });
 

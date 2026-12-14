@@ -34,6 +34,11 @@ class _FramePhotoState extends State<FramePhoto> {
   late Future<PhotoData> _photo;
   bool _failed = false;
 
+  /// The frame's crop for the photo it was set for ([_cropPhoto]): while a
+  /// replaced photo downloads, the previous one keeps the crop made for it.
+  PhotoCrop _crop = PhotoCrop.centred;
+  String? _cropPhoto;
+
   @override
   void initState() {
     super.initState();
@@ -81,14 +86,14 @@ class _FramePhotoState extends State<FramePhoto> {
           // never the frame's (possibly newer, or older) one.
           final photo = snapshot.data;
           if (photo == null) return placeholder;
-          final crop = widget.crop ?? widget.frame.crop;
-          // Decoded for the zoom too, so a zoomed photo stays sharp - at
-          // the next power of two, so pinching doesn't decode it again at
-          // every step.
-          final decodeZoom = crop.zoom <= 1
-              ? 1.0
-              : math.pow(2, (math.log(crop.zoom) / math.ln2).ceil()).toDouble();
-          final dpr = MediaQuery.devicePixelRatioOf(context) * decodeZoom;
+          if (photo.assignedAt == widget.frame.photoAssignedAt) {
+            _crop = widget.frame.crop;
+            _cropPhoto = photo.assignedAt;
+          } else if (_cropPhoto != photo.assignedAt) {
+            _crop = PhotoCrop.centred;
+          }
+          final crop = widget.crop ?? _crop;
+          final dpr = MediaQuery.devicePixelRatioOf(context) * decodeZoomFor(crop.zoom);
           // Covering the box with the crop's part of the photo lined up
           // with the box (BoxFit.cover + Alignment), then zoomed about that
           // same point: see PhotoCrop.
@@ -108,7 +113,8 @@ class _FramePhotoState extends State<FramePhoto> {
             gaplessPlayback: true,
             errorBuilder: (context, error, stackTrace) => broken,
           );
-          if (crop.zoom == 1) return image;
+          // Always the same widgets around the image, zoomed or not, so
+          // starting to zoom doesn't rebuild it (a blank frame).
           return ClipRect(
             child: Transform.scale(
               key: ValueKey('photo-zoom-${widget.frame.id}'),
@@ -121,6 +127,18 @@ class _FramePhotoState extends State<FramePhoto> {
       ),
     );
   }
+}
+
+/// How much larger than its box a photo zoomed by [zoom] is decoded, so it
+/// stays sharp: [zoom] rounded up to the next step of 1, 1.41, 2, 2.83, 4...
+/// (at most PhotoCrop.maxZoom), so pinching doesn't decode it again at
+/// every step yet never decodes it more than twice as many pixels as it
+/// needs.
+@visibleForTesting
+double decodeZoomFor(double zoom) {
+  if (zoom <= 1) return 1;
+  final steps = (2 * math.log(zoom) / math.ln2 - 1e-9).ceil();
+  return math.min(math.pow(2, steps / 2).toDouble(), PhotoCrop.maxZoom);
 }
 
 /// [bytes] decoded just large enough to cover a [width] × [height] box (in

@@ -58,9 +58,20 @@ class _CropScreenState extends State<CropScreen> {
   Future<void> _save() async {
     setState(() => _saving = true);
     final crop = _crop == PhotoCrop.centred ? null : _crop;
-    final saved = await runWithSnackbar(context, () => widget.service.cropPhoto(widget.frame, crop));
+    var photoChanged = false;
+    final saved = await runWithSnackbar(context, () async {
+      try {
+        return await widget.service.cropPhoto(widget.frame, crop);
+      } on FrameServiceException catch (e) {
+        photoChanged = e.code == 'photo_changed';
+        rethrow;
+      }
+    });
     if (!mounted) return;
-    if (saved) {
+    if (saved || photoChanged) {
+      // Another photo: this crop was for the old one, and trying again
+      // can't help - back to the frame, which reloads (the snackbar says
+      // why).
       Navigator.pop(context, true);
     } else {
       setState(() => _saving = false);
@@ -210,25 +221,30 @@ class _CropScreenState extends State<CropScreen> {
 
 /// The full size in pixels of the photo in [bytes], the way it's shown:
 /// phone photos are often stored sideways with a flag to turn them upright,
-/// and the stored size may be the sideways one - so the shape comes from a
-/// small decoded copy, which is turned upright.
+/// and the size the decoder reports may be the sideways one - so the shape
+/// comes from a small decoded copy, which is turned upright. (The decoder's
+/// size is read in getTargetSize: ImageDescriptor's isn't available on the
+/// web.)
 Future<Size> photoPixelSize(Uint8List bytes) async {
   final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-  final descriptor = await ui.ImageDescriptor.encoded(buffer);
+  var full = Size.zero;
+  final codec = await ui.instantiateImageCodecWithSize(
+    buffer,
+    getTargetSize: (width, height) {
+      full = Size(width.toDouble(), height.toDouble());
+      return ui.TargetImageSize(width: math.min(64, width));
+    },
+  );
   try {
-    var full = Size(descriptor.width.toDouble(), descriptor.height.toDouble());
-    final codec = await descriptor.instantiateCodec(targetWidth: math.min(64, descriptor.width));
     final image = (await codec.getNextFrame()).image;
     final landscape = image.width > image.height;
     final portrait = image.width < image.height;
     image.dispose();
-    codec.dispose();
     if ((landscape && full.width < full.height) || (portrait && full.width > full.height)) {
       full = full.flipped;
     }
     return full;
   } finally {
-    descriptor.dispose();
-    buffer.dispose();
+    codec.dispose();
   }
 }
