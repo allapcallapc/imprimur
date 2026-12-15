@@ -344,6 +344,12 @@ abstract class AppLocalizations {
   /// **'Delete set'**
   String get deleteSet;
 
+  /// Set screen menu: checkbox making the set's photos black and white by default (a frame can override it).
+  ///
+  /// In en, this message translates to:
+  /// **'Black and white photos'**
+  String get blackAndWhitePhotos;
+
   /// Explains deleting a set.
   ///
   /// In en, this message translates to:
@@ -409,6 +415,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Set'**
   String get setLabel;
+
+  /// Frame dialog: label of the choice between color and black and white for the frame's photo.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo'**
+  String get photoColorLabel;
+
+  /// Frame dialog: the photo follows its set's default; style is photoColor or photoBlackAndWhite, lowercase where the language needs it.
+  ///
+  /// In en, this message translates to:
+  /// **'As its set ({style})'**
+  String photoColorAsSet(String style);
+
+  /// Frame dialog, for a frame in no set: the photo's default (color).
+  ///
+  /// In en, this message translates to:
+  /// **'Default ({style})'**
+  String photoColorDefault(String style);
+
+  /// Frame dialog: the photo shows in color.
+  ///
+  /// In en, this message translates to:
+  /// **'Color'**
+  String get photoColor;
+
+  /// Frame dialog: the photo shows in black and white.
+  ///
+  /// In en, this message translates to:
+  /// **'Black and white'**
+  String get photoBlackAndWhite;
+
+  /// photoColor inside photoColorAsSet/photoColorDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'color'**
+  String get photoColorLower;
+
+  /// photoBlackAndWhite inside photoColorAsSet/photoColorDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'black and white'**
+  String get photoBlackAndWhiteLower;
 
   /// The frame is in no set.
   ///
@@ -769,6 +817,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not rename the set.'**
   String get errorRenameSet;
+
+  /// Saving a set's settings (e.g. black and white) failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the set.'**
+  String get errorSaveSet;
 
   /// Deleting a set failed.
   ///

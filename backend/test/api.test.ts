@@ -52,11 +52,13 @@ interface FrameJson {
   openingHeightMm: number | null;
   photoAssignedAt: string | null;
   photoCrop: { zoom: number; x: number; y: number } | null;
+  blackAndWhite: boolean | null;
 }
 
 interface SetJson {
   id: number;
   name: string;
+  blackAndWhite: boolean;
 }
 
 async function api(
@@ -201,7 +203,7 @@ describe("sets", () => {
 
     const renamed = await api("PATCH", `/sets/${a.id}`, { name: "Hallway" });
     expect(renamed.status).toBe(200);
-    expect(await json<SetJson>(renamed)).toEqual({ id: a.id, name: "Hallway" });
+    expect(await json<SetJson>(renamed)).toEqual({ id: a.id, name: "Hallway", blackAndWhite: false });
 
     expect((await api("DELETE", `/sets/${b.id}`)).status).toBe(204);
     sets = await json<SetJson[]>(await api("GET", "/sets"));
@@ -689,5 +691,54 @@ describe("photo crops", () => {
       expect(res.status, JSON.stringify(photoCrop)).toBe(400);
     }
     expect((await listFrames()).find((f) => f.id === frame.id)!.photoCrop).toBeNull();
+  });
+});
+
+describe("black and white", () => {
+  test("a set is in colour unless created or changed to black and white", async () => {
+    const colour = await createSet("Colour wall");
+    expect(colour.blackAndWhite).toBe(false);
+
+    const grey = await json<SetJson>(await api("POST", "/sets", { name: "Grey wall", blackAndWhite: true }));
+    expect(grey.blackAndWhite).toBe(true);
+
+    const changed = await api("PATCH", `/sets/${colour.id}`, { blackAndWhite: true });
+    expect(await json(changed)).toEqual({ id: colour.id, name: "Colour wall", blackAndWhite: true });
+    // Renaming alone keeps it.
+    const renamed = await api("PATCH", `/sets/${colour.id}`, { name: "Renamed wall" });
+    expect(await json(renamed)).toMatchObject({ name: "Renamed wall", blackAndWhite: true });
+    const listed = (await json<SetJson[]>(await api("GET", "/sets"))).find((s) => s.id === colour.id);
+    expect(listed?.blackAndWhite).toBe(true);
+    // Nothing to change: the set as it is.
+    expect(await json(await api("PATCH", `/sets/${colour.id}`, {}))).toMatchObject({ blackAndWhite: true });
+  });
+
+  test("a set's blackAndWhite must be true or false", async () => {
+    const set = await createSet("Strict");
+    for (const blackAndWhite of [null, 1, "yes"]) {
+      expect((await api("PATCH", `/sets/${set.id}`, { blackAndWhite })).status, String(blackAndWhite)).toBe(400);
+    }
+    expect((await api("POST", "/sets", { name: "Bad", blackAndWhite: "no" })).status).toBe(400);
+    expect((await api("PATCH", "/sets/999999", { blackAndWhite: true })).status).toBe(404);
+  });
+
+  test("a frame follows its set unless it overrides it", async () => {
+    const frame = await createFrame({ name: "Follower" });
+    expect(frame.blackAndWhite).toBeNull();
+
+    const grey = await createFrame({ name: "Grey", blackAndWhite: true });
+    expect(grey.blackAndWhite).toBe(true);
+
+    const colour = await api("PATCH", `/frames/${frame.id}`, { blackAndWhite: false });
+    expect(await json(colour)).toMatchObject({ blackAndWhite: false });
+    // Other edits keep the override.
+    await api("PATCH", `/frames/${frame.id}`, { name: "Still colour" });
+    expect((await listFrames()).find((f) => f.id === frame.id)?.blackAndWhite).toBe(false);
+
+    const following = await api("PATCH", `/frames/${frame.id}`, { blackAndWhite: null });
+    expect(await json(following)).toMatchObject({ blackAndWhite: null });
+
+    expect((await api("PATCH", `/frames/${frame.id}`, { blackAndWhite: "grey" })).status).toBe(400);
+    expect((await api("POST", "/frames", { name: "Bad", widthMm: 100, heightMm: 100, blackAndWhite: 0 })).status).toBe(400);
   });
 });

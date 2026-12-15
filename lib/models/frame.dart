@@ -157,6 +157,7 @@ class Frame {
     this.openingHeightMm,
     this.photoAssignedAt,
     this.photoCrop,
+    this.blackAndWhite,
   });
 
   final int id;
@@ -195,6 +196,14 @@ class Frame {
   /// The photo's crop: [photoCrop], else centred and not zoomed.
   PhotoCrop get crop => photoCrop ?? PhotoCrop.centred;
 
+  /// This frame's own choice: its photo in black and white (true) or
+  /// colour (false), or null to follow its set ([FrameSet.blackAndWhite]).
+  final bool? blackAndWhite;
+
+  /// Whether the photo shows (and prints) in black and white, in a set
+  /// whose default is [setDefault] (false for a frame in no set).
+  bool showsBlackAndWhite({required bool setDefault}) => blackAndWhite ?? setDefault;
+
   /// The size the photo is printed at, in millimetres: the opening, else
   /// the whole frame.
   Size get photoSizeMm =>
@@ -215,6 +224,7 @@ class Frame {
         photoCrop: json['photoCrop'] == null
             ? null
             : PhotoCrop.fromJson(json['photoCrop'] as Map<String, dynamic>),
+        blackAndWhite: json['blackAndWhite'] as bool?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -230,6 +240,7 @@ class Frame {
         'openingHeightMm': openingHeightMm,
         'photoAssignedAt': photoAssignedAt,
         'photoCrop': photoCrop?.toJson(),
+        'blackAndWhite': blackAndWhite,
       };
 
   /// This frame moved to ([xMm], [yMm]) in its set.
@@ -246,6 +257,7 @@ class Frame {
         openingHeightMm: openingHeightMm,
         photoAssignedAt: photoAssignedAt,
         photoCrop: photoCrop,
+        blackAndWhite: blackAndWhite,
       );
 }
 
@@ -260,6 +272,7 @@ class FrameDraft {
     this.setId,
     this.openingWidthMm,
     this.openingHeightMm,
+    this.blackAndWhite,
   });
 
   final String name;
@@ -272,6 +285,9 @@ class FrameDraft {
   final double? openingWidthMm;
   final double? openingHeightMm;
 
+  /// Black and white (true), colour (false), or null: as its set.
+  final bool? blackAndWhite;
+
   Map<String, dynamic> toJson() => {
         'name': name,
         'widthMm': widthMm,
@@ -280,5 +296,6 @@ class FrameDraft {
         'setId': setId,
         'openingWidthMm': openingWidthMm,
         'openingHeightMm': openingHeightMm,
+        'blackAndWhite': blackAndWhite,
       };
 }

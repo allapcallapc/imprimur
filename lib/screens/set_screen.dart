@@ -163,15 +163,42 @@ class _SetScreenState extends State<SetScreen> {
     try {
       final renamed = await _service.renameSet(_set.id, name);
       if (!mounted) return;
-      setState(() {
-        _set = renamed;
-        _sets = [for (final s in _sets) s.id == renamed.id ? renamed : s];
-      });
+      _replaceSet(renamed);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.describeError(e))));
     }
   }
+
+  /// Whether a change of the set's black-and-white default is being saved:
+  /// the menu item waits for it, so two quick taps can't both send the same
+  /// value.
+  bool _savingBlackAndWhite = false;
+
+  /// Switches the set's default between black and white and colour (its
+  /// frames that chose one themselves keep it). Shown at once, and put
+  /// back if saving fails.
+  Future<void> _toggleBlackAndWhite() async {
+    if (_savingBlackAndWhite) return;
+    final before = _set;
+    _savingBlackAndWhite = true;
+    _replaceSet(FrameSet(id: before.id, name: before.name, blackAndWhite: !before.blackAndWhite));
+    try {
+      final saved = await _service.setBlackAndWhite(before.id, !before.blackAndWhite);
+      if (mounted) _replaceSet(saved);
+    } catch (e) {
+      if (!mounted) return;
+      _replaceSet(before);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.describeError(e))));
+    } finally {
+      _savingBlackAndWhite = false;
+    }
+  }
+
+  void _replaceSet(FrameSet set) => setState(() {
+        _set = set;
+        _sets = [for (final s in _sets) s.id == set.id ? set : s];
+      });
 
   Future<void> _delete() async {
     final l10n = context.l10n;
@@ -196,10 +223,17 @@ class _SetScreenState extends State<SetScreen> {
           PopupMenuButton<String>(
             onSelected: (value) {
               if (value == 'rename') _rename();
+              if (value == 'black-and-white') _toggleBlackAndWhite();
               if (value == 'delete') _delete();
             },
             itemBuilder: (context) => [
               PopupMenuItem(value: 'rename', child: Text(l10n.renameSet)),
+              CheckedPopupMenuItem(
+                value: 'black-and-white',
+                checked: _set.blackAndWhite,
+                enabled: !_savingBlackAndWhite,
+                child: Text(l10n.blackAndWhitePhotos),
+              ),
               PopupMenuItem(value: 'delete', child: Text(l10n.deleteSet)),
             ],
           ),
@@ -263,6 +297,7 @@ class _SetScreenState extends State<SetScreen> {
               onFrameMoved: _move,
               onFrameTap: _openFrame,
               loadPhoto: _service.photo,
+              blackAndWhite: _set.blackAndWhite,
             ),
           ),
         ),

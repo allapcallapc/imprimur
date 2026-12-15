@@ -21,6 +21,7 @@ enum FrameRequest {
   loadSets('Could not load sets.'),
   addSet('Could not add the set.'),
   renameSet('Could not rename the set.'),
+  saveSet('Could not save the set.'),
   deleteSet('Could not delete the set.');
 
   const FrameRequest(this.failureMessage);
@@ -298,6 +299,17 @@ class FrameService {
       body: jsonEncode({'name': name}),
     );
     _check(response, 200, FrameRequest.renameSet);
+    return FrameSet.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
+  /// Makes set [id]'s photos black and white by default, or colour.
+  Future<FrameSet> setBlackAndWhite(int id, bool blackAndWhite) async {
+    final response = await _httpClient.patch(
+      _uri('/sets/$id'),
+      headers: _connection.authHeaders,
+      body: jsonEncode({'blackAndWhite': blackAndWhite}),
+    );
+    _check(response, 200, FrameRequest.saveSet);
     return FrameSet.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
 

@@ -197,6 +197,10 @@
   "@deleteSet": {
     "description": "Set menu item."
   },
+  "blackAndWhitePhotos": "Black and white photos",
+  "@blackAndWhitePhotos": {
+    "description": "Set screen menu: checkbox making the set's photos black and white by default (a frame can override it)."
+  },
   "deleteSetMessage": "Its frames are kept, without a set.",
   "@deleteSetMessage": {
     "description": "Explains deleting a set."
@@ -240,6 +244,46 @@
   "setLabel": "Set",
   "@setLabel": {
     "description": "Which set the frame hangs in."
+  },
+  "photoColorLabel": "Photo",
+  "@photoColorLabel": {
+    "description": "Frame dialog: label of the choice between color and black and white for the frame's photo."
+  },
+  "photoColorAsSet": "As its set ({style})",
+  "@photoColorAsSet": {
+    "description": "Frame dialog: the photo follows its set's default; style is photoColor or photoBlackAndWhite, lowercase where the language needs it.",
+    "placeholders": {
+      "style": {
+        "type": "String",
+        "example": "black and white"
+      }
+    }
+  },
+  "photoColorDefault": "Default ({style})",
+  "@photoColorDefault": {
+    "description": "Frame dialog, for a frame in no set: the photo's default (color).",
+    "placeholders": {
+      "style": {
+        "type": "String",
+        "example": "color"
+      }
+    }
+  },
+  "photoColor": "Color",
+  "@photoColor": {
+    "description": "Frame dialog: the photo shows in color."
+  },
+  "photoBlackAndWhite": "Black and white",
+  "@photoBlackAndWhite": {
+    "description": "Frame dialog: the photo shows in black and white."
+  },
+  "photoColorLower": "color",
+  "@photoColorLower": {
+    "description": "photoColor inside photoColorAsSet/photoColorDefault."
+  },
+  "photoBlackAndWhiteLower": "black and white",
+  "@photoBlackAndWhiteLower": {
+    "description": "photoBlackAndWhite inside photoColorAsSet/photoColorDefault."
   },
   "noSet": "No set",
   "@noSet": {
@@ -535,6 +579,10 @@
   "errorRenameSet": "Could not rename the set.",
   "@errorRenameSet": {
     "description": "Renaming a set failed."
+  },
+  "errorSaveSet": "Could not save the set.",
+  "@errorSaveSet": {
+    "description": "Saving a set's settings (e.g. black and white) failed."
   },
   "errorDeleteSet": "Could not delete the set.",
   "@errorDeleteSet": {

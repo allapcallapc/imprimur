@@ -25,6 +25,8 @@ Future<bool> showFrameActions(
   Frame frame,
 ) async {
   final l10n = context.l10n;
+  final setDefault = sets.where((s) => s.id == frame.setId).firstOrNull?.blackAndWhite ?? false;
+  final blackAndWhite = frame.showsBlackAndWhite(setDefault: setDefault);
   final choice = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
@@ -50,7 +52,7 @@ Future<bool> showFrameActions(
                 child: Center(
                   child: AspectRatio(
                     aspectRatio: frame.photoAspectRatio,
-                    child: FramePhoto(frame: frame, load: service.photo),
+                    child: FramePhoto(frame: frame, load: service.photo, blackAndWhite: blackAndWhite),
                   ),
                 ),
               ),
@@ -84,7 +86,7 @@ Future<bool> showFrameActions(
   if (!context.mounted) return false;
   return switch (choice) {
     'photo' => choosePhoto(context, service, picker, frame),
-    'crop' => showCropScreen(context, service, frame),
+    'crop' => showCropScreen(context, service, frame, blackAndWhite: blackAndWhite),
     'remove-photo' => removePhoto(context, service, frame),
     'edit' => editFrame(context, service, sets, frame),
     _ => Future.value(false),

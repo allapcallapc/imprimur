@@ -19,6 +19,7 @@ import '../support/fake_backend.dart';
 import '../support/fake_photo_picker.dart';
 import '../support/fake_secure_storage_platform.dart';
 import '../support/localized_app.dart';
+import '../support/photo_finders.dart';
 
 void main() {
   late FakeSecureStoragePlatform storage;
@@ -158,6 +159,7 @@ void main() {
       'setId': null,
       'openingWidthMm': null,
       'openingHeightMm': null,
+      'blackAndWhite': null,
     });
     expect(find.text('30 × 40.5 cm'), findsOneWidget);
   });
@@ -252,6 +254,30 @@ void main() {
 
     expect(picker.opened, 1);
     expect(backend.requestsTo('PUT', '/frames/1/photo'), isEmpty);
+  });
+
+  testWidgets('draws photos grey as their frame or set says', (tester) async {
+    final backend = FakeBackend(
+      sets: [
+        {'id': 1, 'name': 'Grey wall', 'blackAndWhite': true},
+      ],
+      frames: [
+        {'id': 2, 'name': 'On the wall', 'setId': 1, 'xMm': 0.0, 'yMm': 0.0, 'photoAssignedAt': 't'},
+        {'id': 3, 'name': 'Loose grey', 'blackAndWhite': true, 'photoAssignedAt': 't'},
+        {'id': 4, 'name': 'Loose color', 'photoAssignedAt': 't'},
+      ],
+    );
+    for (final id in [2, 3, 4]) {
+      backend.photos[id] = onePixelPng;
+    }
+    await pumpHome(tester, backend);
+
+    // The set's preview follows the set; loose frames are color unless
+    // they say otherwise.
+    expect(greyPhoto(2), findsOneWidget);
+    expect(greyPhoto(3), findsOneWidget);
+    expect(find.byKey(const ValueKey('photo-4')), findsOneWidget);
+    expect(greyPhoto(4), findsNothing);
   });
 
   testWidgets('replaces and removes a frame\'s photo', (tester) async {

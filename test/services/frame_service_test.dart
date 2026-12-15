@@ -72,6 +72,7 @@ void main() {
           'setId': 2,
           'openingWidthMm': null,
           'openingHeightMm': null,
+          'blackAndWhite': null,
         });
       });
 
@@ -133,6 +134,15 @@ void main() {
         expect(jsonDecode(request.body), {'photoCrop': null, 'photoAssignedAt': '2026-12-02T10:00:00.000Z'});
       });
       await resetting.cropPhoto(frame, null);
+    });
+
+    test('setBlackAndWhite PATCHes the set\'s default', () async {
+      final service = serviceAnswering(200, {'id': 4, 'name': 'Wall', 'blackAndWhite': true}, (request) {
+        expect(request.method, 'PATCH');
+        expect(request.url.path, '/sets/4');
+        expect(jsonDecode(request.body), {'blackAndWhite': true});
+      });
+      expect((await service.setBlackAndWhite(4, true)).blackAndWhite, isTrue);
     });
 
     test('assignFrame PATCHes only the set', () async {
@@ -358,6 +368,7 @@ void main() {
         FrameRequest.loadSets: service.listSets,
         FrameRequest.addSet: () => service.addSet('x'),
         FrameRequest.renameSet: () => service.renameSet(1, 'x'),
+        FrameRequest.saveSet: () => service.setBlackAndWhite(1, true),
         FrameRequest.deleteSet: () => service.deleteSet(1),
         FrameRequest.saveFrame: () => service.moveFrame(1, 0, 0),
         FrameRequest.saveCrop: () => service.cropPhoto(

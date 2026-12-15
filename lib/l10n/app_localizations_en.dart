@@ -154,6 +154,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get deleteSet => 'Delete set';
 
   @override
+  String get blackAndWhitePhotos => 'Black and white photos';
+
+  @override
   String get deleteSetMessage => 'Its frames are kept, without a set.';
 
   @override
@@ -186,6 +189,31 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get setLabel => 'Set';
+
+  @override
+  String get photoColorLabel => 'Photo';
+
+  @override
+  String photoColorAsSet(String style) {
+    return 'As its set ($style)';
+  }
+
+  @override
+  String photoColorDefault(String style) {
+    return 'Default ($style)';
+  }
+
+  @override
+  String get photoColor => 'Color';
+
+  @override
+  String get photoBlackAndWhite => 'Black and white';
+
+  @override
+  String get photoColorLower => 'color';
+
+  @override
+  String get photoBlackAndWhiteLower => 'black and white';
 
   @override
   String get noSet => 'No set';
@@ -390,6 +418,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorRenameSet => 'Could not rename the set.';
+
+  @override
+  String get errorSaveSet => 'Could not save the set.';
 
   @override
   String get errorDeleteSet => 'Could not delete the set.';

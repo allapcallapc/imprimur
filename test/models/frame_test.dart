@@ -49,6 +49,7 @@ void main() {
         'openingHeightMm': 300.0,
         'photoAssignedAt': '2026-12-02T10:00:00.000Z',
         'photoCrop': {'zoom': 2.5, 'x': -0.5, 'y': 1.0},
+        'blackAndWhite': true,
       };
       final frame = Frame.fromJson(json);
 
@@ -126,6 +127,7 @@ void main() {
       'setId': 2,
       'openingWidthMm': null,
       'openingHeightMm': null,
+      'blackAndWhite': null,
     });
     const matted = FrameDraft(
       name: 'Matted',
@@ -210,6 +212,19 @@ void main() {
     final set = FrameSet.fromJson({'id': 5, 'name': 'Gallery wall'});
 
     expect(set.id, 5);
-    expect(set.toJson(), {'id': 5, 'name': 'Gallery wall'});
+    // Older backends don't send blackAndWhite: colour.
+    expect(set.blackAndWhite, isFalse);
+    expect(set.toJson(), {'id': 5, 'name': 'Gallery wall', 'blackAndWhite': false});
+    expect(FrameSet.fromJson({'id': 6, 'name': 'Grey', 'blackAndWhite': true}).blackAndWhite, isTrue);
+  });
+
+  test('a frame\'s photo is black and white as it says, else as its set', () {
+    Frame frame(bool? blackAndWhite) =>
+        Frame(id: 1, name: 'F', widthMm: 1, heightMm: 1, blackAndWhite: blackAndWhite);
+    expect(frame(null).showsBlackAndWhite(setDefault: true), isTrue);
+    expect(frame(null).showsBlackAndWhite(setDefault: false), isFalse);
+    expect(frame(false).showsBlackAndWhite(setDefault: true), isFalse);
+    expect(frame(true).showsBlackAndWhite(setDefault: false), isTrue);
+    expect(Frame.fromJson({'id': 1, 'name': 'F', 'widthMm': 1, 'heightMm': 1}).blackAndWhite, isNull);
   });
 }

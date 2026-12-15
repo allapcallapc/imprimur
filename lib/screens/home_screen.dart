@@ -262,7 +262,11 @@ class _HomeScreenState extends State<HomeScreen> {
                               dimension: 40,
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(4),
-                                child: FramePhoto(frame: frame, load: _service.photo),
+                                child: FramePhoto(
+                                  frame: frame,
+                                  load: _service.photo,
+                                  blackAndWhite: frame.showsBlackAndWhite(setDefault: false),
+                                ),
                               ),
                             )
                           : const Icon(Icons.photo_outlined),
@@ -306,6 +310,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       frames: frames,
                       showLabels: false,
                       loadPhoto: _service.photo,
+                      blackAndWhite: set.blackAndWhite,
                     ),
                   ),
                 ),

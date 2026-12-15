@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { requirePassphrase } from "./auth";
-import type { Bindings, Frame, FrameRow, FrameSet, PhotoCrop, Unit } from "./types";
+import type { Bindings, Frame, FrameRow, FrameSet, PhotoCrop, SetRow, Unit } from "./types";
 
 const MAX_NAME_LENGTH = 100;
 // Largest frame side, and furthest a frame can sit from its set's top-left
@@ -20,7 +20,9 @@ const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
 
 const FRAME_COLUMNS =
   "id, name, width_mm, height_mm, unit, set_id, x_mm, y_mm, opening_width_mm, opening_height_mm, photo_key, photo_content_type, photo_assigned_at, " +
-  "photo_crop_zoom, photo_crop_x, photo_crop_y";
+  "photo_crop_zoom, photo_crop_x, photo_crop_y, black_and_white";
+
+const SET_COLUMNS = "id, name, black_and_white";
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -216,7 +218,25 @@ function toFrame(row: FrameRow): Frame {
       row.photo_crop_zoom !== null && row.photo_crop_x !== null && row.photo_crop_y !== null
         ? { zoom: row.photo_crop_zoom, x: row.photo_crop_x, y: row.photo_crop_y }
         : null,
+    blackAndWhite: row.black_and_white === null ? null : row.black_and_white === 1,
   };
+}
+
+function toSet(row: SetRow): FrameSet {
+  return { id: row.id, name: row.name, blackAndWhite: row.black_and_white === 1 };
+}
+
+/** A set's blackAndWhite: true or false. */
+function parseSetBlackAndWhite(value: unknown): 0 | 1 {
+  if (typeof value !== "boolean") throw new BadRequest("blackAndWhite must be true or false.");
+  return value ? 1 : 0;
+}
+
+/** A frame's blackAndWhite: true or false, or null to follow its set. */
+function parseFrameBlackAndWhite(value: unknown): 0 | 1 | null {
+  if (value === null) return null;
+  if (typeof value !== "boolean") throw new BadRequest("blackAndWhite must be true, false or null.");
+  return value ? 1 : 0;
 }
 
 /** The image type of [bytes], read from its first bytes rather than
@@ -292,34 +312,47 @@ async function autoPlace(
 
 app.get("/sets", async (c) => {
   const { results } = await c.env.DB.prepare(
-    "select id, name from sets order by name collate nocase asc, id asc",
-  ).all<FrameSet>();
-  return c.json(results);
+    `select ${SET_COLUMNS} from sets order by name collate nocase asc, id asc`,
+  ).all<SetRow>();
+  return c.json(results.map(toSet));
 });
 
+// A new set: name, and optionally blackAndWhite (false by default).
 app.post("/sets", async (c) => {
   const body = await readBody(c);
   const name = parseName(body.name);
+  const blackAndWhite =
+    body.blackAndWhite === undefined ? 0 : parseSetBlackAndWhite(body.blackAndWhite);
   const row = await c.env.DB.prepare(
-    "insert into sets (name) values (?) returning id, name",
+    `insert into sets (name, black_and_white) values (?, ?) returning ${SET_COLUMNS}`,
   )
-    .bind(name)
-    .first<FrameSet>();
-  return c.json(row, 201);
+    .bind(name, blackAndWhite)
+    .first<SetRow>();
+  return c.json(toSet(row!), 201);
 });
 
+// Partial update: name and/or blackAndWhite.
 app.patch("/sets/:id", async (c) => {
   const id = parseId(c.req.param("id"));
   if (id === null) return c.json({ error: "Set not found.", code: "set_not_found" }, 404);
   const body = await readBody(c);
-  const name = parseName(body.name);
-  const row = await c.env.DB.prepare(
-    "update sets set name = ? where id = ? returning id, name",
-  )
-    .bind(name, id)
-    .first<FrameSet>();
+  const columns: string[] = [];
+  const values: unknown[] = [];
+  if (body.name !== undefined) {
+    columns.push("name = ?");
+    values.push(parseName(body.name));
+  }
+  if (body.blackAndWhite !== undefined) {
+    columns.push("black_and_white = ?");
+    values.push(parseSetBlackAndWhite(body.blackAndWhite));
+  }
+  const row = columns.length
+    ? await c.env.DB.prepare(`update sets set ${columns.join(", ")} where id = ? returning ${SET_COLUMNS}`)
+        .bind(...values, id)
+        .first<SetRow>()
+    : await c.env.DB.prepare(`select ${SET_COLUMNS} from sets where id = ?`).bind(id).first<SetRow>();
   if (!row) return c.json({ error: "Set not found.", code: "set_not_found" }, 404);
-  return c.json(row);
+  return c.json(toSet(row));
 });
 
 // Deleting a set keeps its frames: they become unassigned (no set, no
@@ -372,19 +405,26 @@ app.post("/frames", async (c) => {
     }
   }
 
+  const blackAndWhite =
+    body.blackAndWhite === undefined ? null : parseFrameBlackAndWhite(body.blackAndWhite);
+
   const row = await db
     .prepare(
       `insert into frames (name, width_mm, height_mm, unit, set_id, x_mm, y_mm,
-         opening_width_mm, opening_height_mm)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?) returning ${FRAME_COLUMNS}`,
+         opening_width_mm, opening_height_mm, black_and_white)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning ${FRAME_COLUMNS}`,
     )
-    .bind(name, widthMm, heightMm, unit, setId, xMm, yMm, opening?.widthMm ?? null, opening?.heightMm ?? null)
+    .bind(
+      name, widthMm, heightMm, unit, setId, xMm, yMm,
+      opening?.widthMm ?? null, opening?.heightMm ?? null, blackAndWhite,
+    )
     .first<FrameRow>();
   return c.json(toFrame(row!), 201);
 });
 
 // Partial update: any of name, widthMm, heightMm, unit, setId, xMm, yMm,
-// and the opening (openingWidthMm + openingHeightMm together). A smaller
+// blackAndWhite (null: as its set), and the opening (openingWidthMm +
+// openingHeightMm together). A smaller
 // outer size must still hold the opening.
 // The photo's crop (photoCrop, or null for the default) is for one photo:
 // it comes with that photo's photoAssignedAt, and is refused
@@ -439,6 +479,9 @@ app.patch("/frames/:id", async (c) => {
   };
   if (body.name !== undefined) write("name", name);
   if (body.unit !== undefined) write("unit", unit);
+  if (body.blackAndWhite !== undefined) {
+    write("black_and_white", parseFrameBlackAndWhite(body.blackAndWhite));
+  }
   if (body.setId !== undefined || body.xMm !== undefined || body.yMm !== undefined) {
     write("set_id", setId);
     write("x_mm", xMm);

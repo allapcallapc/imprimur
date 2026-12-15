@@ -19,6 +19,7 @@ const fromMm = (mm: number, unit: Unit): number => round(mm / MM_PER_UNIT[unit])
  * if any, centred), null when not known. photoAssignedAt says when the
  * frame's current photo was assigned (null: no photo); photoCropped,
  * whether its crop was chosen in the app (false: centred, not zoomed).
+ * blackAndWhite is the frame's own choice (null: as its set).
  */
 export function describeFrame(frame: Frame) {
   return {
@@ -34,6 +35,7 @@ export function describeFrame(frame: Frame) {
     openingHeight: frame.openingHeightMm == null ? null : fromMm(frame.openingHeightMm, frame.unit),
     photoAssignedAt: frame.photoAssignedAt ?? null,
     photoCropped: frame.photoCrop != null,
+    blackAndWhite: frame.blackAndWhite ?? null,
   };
 }
 
@@ -58,6 +60,13 @@ async function run(body: () => Promise<unknown>): Promise<CallToolResult> {
 const id = (what: string) => z.number().int().positive().describe(`The ${what}'s id.`);
 const name = (example: string) => z.string().min(1).max(100).describe(`Name, e.g. "${example}".`);
 const unit = z.enum(['in', 'cm']);
+const setBlackAndWhite = z
+  .boolean()
+  .describe('true: its frames\' photos are black and white unless a frame says otherwise; false: colour.');
+const frameBlackAndWhite = z
+  .boolean()
+  .nullable()
+  .describe('true: the photo is black and white; false: colour; null: as its set (colour without a set).');
 const length = (what: string) => z.number().positive().describe(`${what}, in \`unit\`.`);
 const position = (what: string) =>
   z.number().min(0).describe(`${what} of the frame's top-left corner from the set's top-left corner, in \`unit\`.`);
@@ -86,6 +95,7 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
         return {
           sets: sets.map((set) => ({
             ...set,
+            blackAndWhite: set.blackAndWhite ?? false,
             frames: frames.filter((f) => f.setId === set.id).map(describeFrame),
           })),
           framesWithoutSet: frames.filter((f) => f.setId === null).map(describeFrame),
@@ -97,20 +107,45 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
     'add_set',
     {
       title: 'Add set',
-      description: 'Creates a new, empty set of frames (e.g. one gallery wall). Returns it with its new id.',
-      inputSchema: { name: name('Living room wall') },
+      description:
+        'Creates a new, empty set of frames (e.g. one gallery wall), in colour unless blackAndWhite is true. ' +
+        'Returns it with its new id.',
+      inputSchema: { name: name('Living room wall'), blackAndWhite: setBlackAndWhite.optional() },
     },
-    async ({ name }) => run(() => client.addSet(name)),
+    async ({ name, blackAndWhite }) => run(() => client.addSet(name, blackAndWhite)),
   );
 
+  // Kept for clients that know it: update_set does this and more.
   server.registerTool(
     'rename_set',
     {
       title: 'Rename set',
-      description: 'Renames a set.',
+      description: 'Renames a set (update_set can also change its black-and-white default).',
       inputSchema: { setId: id('set'), name: name('Living room wall') },
     },
-    async ({ setId, name }) => run(() => client.renameSet(setId, name)),
+    async ({ setId, name }) => run(() => client.updateSet(setId, { name })),
+  );
+
+  server.registerTool(
+    'update_set',
+    {
+      title: 'Update set',
+      description:
+        'Renames a set and/or changes whether its frames\' photos are black and white by default (a frame can ' +
+        'override it: see update_frame). Only the fields given change.',
+      inputSchema: {
+        setId: id('set'),
+        name: name('Living room wall').optional(),
+        blackAndWhite: setBlackAndWhite.optional(),
+      },
+    },
+    async ({ setId, name, blackAndWhite }) =>
+      run(() =>
+        client.updateSet(setId, {
+          ...(name === undefined ? {} : { name }),
+          ...(blackAndWhite === undefined ? {} : { blackAndWhite }),
+        }),
+      ),
   );
 
   server.registerTool(
@@ -160,9 +195,10 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
         setId: id('set to hang the frame in').optional(),
         x: position('Horizontal position').optional(),
         y: position('Vertical position').optional(),
+        blackAndWhite: frameBlackAndWhite.optional(),
       },
     },
-    async ({ name, width, height, unit, openingWidth, openingHeight, setId, x, y }) =>
+    async ({ name, width, height, unit, openingWidth, openingHeight, setId, x, y, blackAndWhite }) =>
       run(async () => {
         if ((openingWidth === undefined) !== (openingHeight === undefined)) {
           throw new Error('openingWidth and openingHeight go together.');
@@ -182,6 +218,7 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
           ...(openingWidth !== undefined && openingHeight !== undefined
             ? { openingWidthMm: toMm(openingWidth, unit), openingHeightMm: toMm(openingHeight, unit) }
             : {}),
+          ...(blackAndWhite === undefined ? {} : { blackAndWhite }),
         });
         return describeFrame(frame);
       }),
@@ -194,7 +231,8 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
       description:
         'Changes a frame: rename it, resize it, set or clear its photo opening (openingWidth + openingHeight ' +
         'together, or both null), change its unit, move it inside its set (x/y), hang it in another set (setId, ' +
-        'placed automatically unless x/y are given) or take it out of its set (setId: null). Only the fields given ' +
+        'placed automatically unless x/y are given), take it out of its set (setId: null) or choose black and ' +
+        'white or colour for its photo (blackAndWhite; null: as its set). Only the fields given ' +
         'change. Lengths are in `unit`, or in the frame\'s current unit when `unit` is omitted.',
       inputSchema: {
         frameId: id('frame'),
@@ -209,9 +247,10 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
         setId: id('set to hang the frame in').nullable().optional().describe('A set id, or null to take the frame out of its set.'),
         x: position('Horizontal position').optional(),
         y: position('Vertical position').optional(),
+        blackAndWhite: frameBlackAndWhite.optional(),
       },
     },
-    async ({ frameId, name, width, height, unit, openingWidth, openingHeight, setId, x, y }) =>
+    async ({ frameId, name, width, height, unit, openingWidth, openingHeight, setId, x, y, blackAndWhite }) =>
       run(async () => {
         if ((openingWidth === undefined) !== (openingHeight === undefined) || (openingWidth === null) !== (openingHeight === null)) {
           throw new Error('openingWidth and openingHeight go together: both numbers, or both null.');
@@ -231,6 +270,7 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
         if (setId !== undefined) changes.setId = setId;
         if (x !== undefined) changes.xMm = toMm(x, lengthUnit);
         if (y !== undefined) changes.yMm = toMm(y, lengthUnit);
+        if (blackAndWhite !== undefined) changes.blackAndWhite = blackAndWhite;
         if (openingWidth !== undefined) changes.openingWidthMm = openingWidth === null ? null : toMm(openingWidth, lengthUnit);
         if (openingHeight !== undefined) changes.openingHeightMm = openingHeight === null ? null : toMm(openingHeight, lengthUnit);
         return describeFrame(await client.updateFrame(frameId, changes));

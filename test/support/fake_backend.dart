@@ -27,6 +27,10 @@ class FakeBackend {
   int? failWith;
   String? failCode;
 
+  /// When set, every answer waits for it (e.g. a Completer's future), to
+  /// see what the app does while a request is under way.
+  Future<void>? hold;
+
   late final http.Client client = MockClient(_handle);
 
   static Map<String, dynamic> _withDefaults(Map<String, dynamic> frame) => {
@@ -57,6 +61,7 @@ class FakeBackend {
 
   Future<http.Response> _handle(http.Request request) async {
     requests.add(request);
+    if (hold != null) await hold;
     if (failWith != null) {
       return _json({'error': 'Boom', 'code': ?failCode}, failWith!);
     }
@@ -73,12 +78,12 @@ class FakeBackend {
       case ('GET', 'sets'):
         return _json(sets, 200);
       case ('POST', 'sets'):
-        final set = {'id': _nextId(), 'name': body['name']};
+        final set = {'id': _nextId(), 'name': body['name'], 'blackAndWhite': body['blackAndWhite'] ?? false};
         sets.add(set);
         return _json(set, 201);
       case ('PATCH', 'sets'):
         final set = sets.firstWhere((s) => s['id'] == id);
-        set['name'] = body['name'];
+        set.addAll(body);
         return _json(set, 200);
       case ('DELETE', 'sets'):
         sets.removeWhere((s) => s['id'] == id);

@@ -25,11 +25,23 @@ export interface Frame {
   /** How the photo is cropped to the opening (chosen in the app), or null
    * for the default: centred, not zoomed. Absent from older backends. */
   photoCrop?: { zoom: number; x: number; y: number } | null;
+  /** Black and white (true) or colour (false), or null: as its set.
+   * Absent from older backends. */
+  blackAndWhite?: boolean | null;
 }
 
 export interface FrameSet {
   id: number;
   name: string;
+  /** Its frames' photos are black and white unless a frame says otherwise.
+   * Absent from older backends. */
+  blackAndWhite?: boolean;
+}
+
+/** Fields accepted when updating a set (see PATCH /sets/:id). */
+export interface SetChanges {
+  name?: string;
+  blackAndWhite?: boolean;
 }
 
 /** Fields accepted when creating a frame (see POST /frames). */
@@ -44,6 +56,8 @@ export interface NewFrame {
   /** Both or neither. */
   openingWidthMm?: number;
   openingHeightMm?: number;
+  /** null (the default): as its set. */
+  blackAndWhite?: boolean | null;
 }
 
 /** Fields accepted when updating a frame (see PATCH /frames/:id). The
@@ -170,12 +184,16 @@ export class ImprimurClient {
     return this.request('GET', '/sets', 'Could not load sets.');
   }
 
-  addSet(name: string): Promise<FrameSet> {
-    return this.request('POST', '/sets', 'Could not add the set.', { name });
+  addSet(name: string, blackAndWhite?: boolean): Promise<FrameSet> {
+    return this.request('POST', '/sets', 'Could not add the set.', {
+      name,
+      ...(blackAndWhite === undefined ? {} : { blackAndWhite }),
+    });
   }
 
-  renameSet(id: number, name: string): Promise<FrameSet> {
-    return this.request('PATCH', `/sets/${id}`, 'Could not rename the set.', { name });
+  /** Renames a set and/or changes its black-and-white default. */
+  updateSet(id: number, changes: SetChanges): Promise<FrameSet> {
+    return this.request('PATCH', `/sets/${id}`, 'Could not update the set.', changes);
   }
 
   /** Deletes a set; its frames are kept, without a set. */
