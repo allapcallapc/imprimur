@@ -175,7 +175,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get enterName => 'Entrez un nom';
 
   @override
-  String get outerSize => 'Taille extérieure du cadre';
+  String get outerSize =>
+      'Format du cadre (le tirage qu\'il reçoit, ex. 8 × 10)';
 
   @override
   String get inches => 'Pouces';

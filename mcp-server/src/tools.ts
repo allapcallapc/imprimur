@@ -170,8 +170,10 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
     {
       title: 'List frames',
       description:
-        'Lists every picture frame, sorted by name, with its outer size and unit, its set (setId, or null), ' +
-        'its position in that set, and when its current photo was assigned (photoAssignedAt, null: no photo).',
+        'Lists every picture frame, sorted by name, with its size (its nominal size: the print it takes behind ' +
+        'the glass, e.g. 8 × 10 in for an "8 × 10" frame - not the outside of its moulding) and unit, its set ' +
+        '(setId, or null), its position in that set, and when its current photo was assigned (photoAssignedAt, ' +
+        'null: no photo).',
       annotations: { readOnlyHint: true },
     },
     async () => run(async () => (await client.listFrames()).map(describeFrame)),
@@ -182,13 +184,15 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
     {
       title: 'Add frame',
       description:
-        'Adds a picture frame with its outer size, and optionally its photo opening (the window the photo shows ' +
-        'through, inside the mat if any; centred, at most the outer size). Give setId to hang it in a set: without ' +
-        'x/y it is placed to the right of the set\'s other frames. Returns the frame with its new id.',
+        'Adds a picture frame with its size (its nominal size: the print it takes behind the glass, e.g. ' +
+        '8 × 10 in for an "8 × 10" frame - not the outside of its moulding), and optionally its photo opening ' +
+        '(the window the photo shows through, inside the mat if any; centred, at most the frame\'s size). Give ' +
+        'setId to hang it in a set: without x/y it is placed to the right of the set\'s other frames. Returns ' +
+        'the frame with its new id.',
       inputSchema: {
         name: name('Dog portrait'),
-        width: length('Outer width of the frame'),
-        height: length('Outer height of the frame'),
+        width: length('Width of the frame: its nominal size, the print it takes (not the moulding)'),
+        height: length('Height of the frame: its nominal size, the print it takes (not the moulding)'),
         unit: unit.describe('Unit of all lengths: "in" (inches) or "cm". The frame keeps it for display.'),
         openingWidth: length('Width of the photo opening (give it with openingHeight)').optional(),
         openingHeight: length('Height of the photo opening (give it with openingWidth)').optional(),
@@ -237,8 +241,8 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
       inputSchema: {
         frameId: id('frame'),
         name: name('Dog portrait').optional(),
-        width: length('Outer width of the frame').optional(),
-        height: length('Outer height of the frame').optional(),
+        width: length('Width of the frame: its nominal size, the print it takes (not the moulding)').optional(),
+        height: length('Height of the frame: its nominal size, the print it takes (not the moulding)').optional(),
         unit: unit
           .optional()
           .describe('Unit of all lengths, and the unit the frame is shown in from now on.'),

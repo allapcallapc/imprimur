@@ -107,13 +107,17 @@ together.
 
 ## Current state: frames and sets
 
-Frames have a name and an outer size, and can belong to a **set** (a group
+Frames have a name and a size, and can belong to a **set** (a group
 of frames hung together on one wall). Sizes and positions are stored in
 millimetres; each frame remembers the unit its size was typed in (`in` or
-`cm`) only for display. A frame can also have a **photo opening** (migration
+`cm`) only for display. A frame's size is its *nominal* size - the print it
+takes behind the glass, as sold ("an 8 × 10 frame") - not the outside of its
+moulding: a print cut to the whole frame is that size. (The code still
+calls it the "outer" size, e.g. `outerSizeOf`: outer as opposed to the
+opening.) A frame can also have a **photo opening** (migration
 0004): the window the photo shows through, inside the mat if there is one,
 centred in the frame - the area a print has to cover. It's optional (both
-sides or neither, at most the outer size; `opening_too_large` otherwise),
+sides or neither, at most the frame's size; `opening_too_large` otherwise),
 and the wall draws a mat around it with the photo only inside it. A frame in a set has a position (its top-left
 corner, from the set's top-left corner) so the set screen can draw the
 wall to scale and let you drag frames into place

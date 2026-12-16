@@ -173,7 +173,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get enterName => 'Enter a name';
 
   @override
-  String get outerSize => 'Outer size of the frame';
+  String get outerSize => 'Frame size (the print it takes, e.g. 8 × 10)';
 
   @override
   String get inches => 'Inches';

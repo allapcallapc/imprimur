@@ -47,7 +47,7 @@
   "setEmpty": "Aucun cadre dans cette composition pour l'instant. Touchez + pour en ajouter un.",
   "setHint": "Faites glisser un cadre pour le placer comme sur votre mur. Touchez-le pour lui donner une photo ou le modifier.",
   "enterName": "Entrez un nom",
-  "outerSize": "Taille extérieure du cadre",
+  "outerSize": "Format du cadre (le tirage qu'il reçoit, ex. 8 × 10)",
   "inches": "Pouces",
   "centimeters": "Centimètres",
   "widthLabel": "Largeur",

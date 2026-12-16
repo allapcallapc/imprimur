@@ -380,10 +380,10 @@ abstract class AppLocalizations {
   /// **'Enter a name'**
   String get enterName;
 
-  /// Above the unit choice and size fields.
+  /// Above the unit choice and size fields. A frame's size is its nominal size - the print it takes behind the glass, as sold ("an 8 × 10 frame") - not the outside of its moulding; a print cut to the whole frame is this size.
   ///
   /// In en, this message translates to:
-  /// **'Outer size of the frame'**
+  /// **'Frame size (the print it takes, e.g. 8 × 10)'**
   String get outerSize;
 
   /// Unit choice.
