@@ -161,12 +161,17 @@
   "photoPutBack": "Photo remise. Celle qu'elle remplace est dans l'historique.",
   "deleteHistoryPhotoTitle": "Supprimer cette photo définitivement ?",
   "deleteHistoryPhotoMessage": "Elle est retirée de l'historique et ne pourra plus être remise. La copie dans votre galerie est conservée.",
-  "wallOnDate": "Le mur à une date…",
-  "wallOnDateBanner": "Le mur le {date}",
-  "wallOnDateHint": "La photo de chaque cadre à la fin de cette journée, avec les cadres là où ils sont accrochés maintenant.",
   "backToToday": "Revenir à aujourd'hui",
   "errorLoadHistory": "Impossible de charger l'historique des photos.",
   "errorPutBackPhoto": "Impossible de remettre la photo.",
   "errorDeleteHistoryPhoto": "Impossible de supprimer la photo de l'historique.",
-  "errorHistoryNotFound": "Cette photo n'est plus dans l'historique."
+  "errorHistoryNotFound": "Cette photo n'est plus dans l'historique.",
+  "setHistory": "Historique",
+  "timelineEmpty": "Aucun changement de photo dans cette composition pour l'instant.",
+  "timelineHint": "Glissez d'un changement de photo à l'autre. Les cadres sont montrés là où ils sont accrochés maintenant.",
+  "timelineCaption": "{date} · {changes}",
+  "wallChangeAdded": "{name} : nouvelle photo",
+  "wallChangeReplaced": "{name} : photo remplacée",
+  "wallChangeRemoved": "{name} : photo retirée",
+  "semester": "{from}–{to} {year}"
 }

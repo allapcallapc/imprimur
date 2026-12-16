@@ -1,4 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imprimur/l10n/l10n.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:imprimur/models/frame.dart';
 import 'package:imprimur/models/photo_history.dart';
 
@@ -53,6 +56,48 @@ void main() {
     });
   });
 
+  group('wallEvents', () {
+    test('every change in order, a replacement as one event', () {
+      final frames = [frame(1, assignedAt: '2026-12-10T00:00:00.004Z'), frame(2, assignedAt: '2026-12-01T00:00:00.000Z')];
+      final history = [
+        // Archived a few milliseconds before the new photo was assigned.
+        entry(1, 1, '2026-06-01T00:00:00.000Z', '2026-12-10T00:00:00.001Z'),
+        entry(2, 2, '2026-07-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z'),
+        // Not a frame of this set.
+        entry(3, 9, '2026-07-15T00:00:00.000Z', '2026-07-20T00:00:00.000Z'),
+      ];
+
+      final events = wallEvents(frames, history);
+
+      expect([for (final e in events) e.moment], [
+        '2026-06-01T00:00:00.000Z',
+        '2026-07-01T00:00:00.000Z',
+        '2026-08-01T00:00:00.000Z',
+        '2026-12-01T00:00:00.000Z',
+        '2026-12-10T00:00:00.004Z',
+      ]);
+      expect([for (final e in events) e.changes], [
+        {1: PhotoChange.added},
+        {2: PhotoChange.added},
+        {2: PhotoChange.removed},
+        {2: PhotoChange.added},
+        {1: PhotoChange.replaced},
+      ]);
+      // The wall right after the replacement shows the new photo.
+      expect(frameAt(frames[0], history, events.last.moment).entry, isNull);
+      expect(frameAt(frames[0], history, events[3].moment).entry!.id, 1);
+    });
+
+    test('nothing without photos', () {
+      expect(wallEvents([frame(1)], const []), isEmpty);
+    });
+  });
+
+  test('semesterOf is the half year\'s first day', () {
+    expect(semesterOf(DateTime(2026, 6, 30, 23)), DateTime(2026));
+    expect(semesterOf(DateTime(2026, 7, 1)), DateTime(2026, 7));
+  });
+
   test('fromJson reads an entry, with or without a crop', () {
     final e = PhotoHistoryEntry.fromJson({
       'id': 4,
@@ -62,5 +107,15 @@ void main() {
       'photoCrop': null,
     });
     expect((e.id, e.frameId, e.assignedAt, e.removedAt, e.photoCrop), (4, 9, 'a', 'b', null));
+  });
+
+  test('half years and changes, in English and French', () async {
+    await initializeDateFormatting('fr');
+    final en = lookupAppLocalizations(const Locale('en'));
+    final fr = lookupAppLocalizations(const Locale('fr'));
+    expect(en.semesterLabel(DateTime(2026, 7)), 'Jul–Dec 2026');
+    expect(fr.semesterLabel(DateTime(2027)), 'janv.–juin 2027');
+    expect(fr.photoChange(PhotoChange.replaced, 'Cuisine'), 'Cuisine : photo remplacée');
+    expect(fr.shortDate(DateTime(2026, 12, 15)), '15 déc.');
   });
 }

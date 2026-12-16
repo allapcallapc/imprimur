@@ -51,3 +51,73 @@ class PhotoHistoryEntry {
   }
   return (frame: frame.showing(null, null), entry: null);
 }
+
+/// What happened to one frame's photo in a [WallEvent].
+enum PhotoChange { added, replaced, removed }
+
+/// A moment a set's wall changed: one or more frames got, changed or lost a
+/// photo at [moment] (an ISO 8601 UTC timestamp, the last of its changes).
+class WallEvent {
+  const WallEvent(this.moment, this.changes);
+
+  final String moment;
+
+  /// What happened, by frame id.
+  final Map<int, PhotoChange> changes;
+
+  DateTime get time => DateTime.parse(moment);
+}
+
+/// Changes this close together are one event: a photo replaced (or put
+/// back) is archived and assigned by two statements, a few milliseconds
+/// apart.
+const _sameEvent = Duration(seconds: 2);
+
+/// Every change to [frames]' photos that [history] and their current photos
+/// record, oldest first: the timeline of the wall. The last event is the
+/// wall as it is now (when there is any).
+List<WallEvent> wallEvents(List<Frame> frames, List<PhotoHistoryEntry> history) {
+  final ids = {for (final f in frames) f.id};
+  final changes = <({String moment, int frameId, bool added})>[
+    for (final f in frames)
+      if (f.photoAssignedAt != null) (moment: f.photoAssignedAt!, frameId: f.id, added: true),
+    for (final e in history)
+      if (ids.contains(e.frameId)) ...[
+        (moment: e.assignedAt, frameId: e.frameId, added: true),
+        (moment: e.removedAt, frameId: e.frameId, added: false),
+      ],
+  ]..sort((a, b) => a.moment.compareTo(b.moment));
+
+  final events = <WallEvent>[];
+  DateTime? start;
+  var group = <({String moment, int frameId, bool added})>[];
+  void close() {
+    if (group.isEmpty) return;
+    final added = {for (final c in group) if (c.added) c.frameId};
+    final removed = {for (final c in group) if (!c.added) c.frameId};
+    events.add(WallEvent(group.last.moment, {
+      for (final id in {...added, ...removed})
+        id: added.contains(id)
+            ? (removed.contains(id) ? PhotoChange.replaced : PhotoChange.added)
+            : PhotoChange.removed,
+    }));
+    group = [];
+  }
+
+  for (final change in changes) {
+    final time = DateTime.parse(change.moment);
+    if (start == null || time.difference(start) > _sameEvent) {
+      close();
+      start = time;
+    }
+    group.add(change);
+  }
+  close();
+  return events;
+}
+
+/// The half year [time] is in, as its first day (Jan 1 or Jul 1, local).
+DateTime semesterOf(DateTime time) {
+  final local = time.toLocal();
+  return DateTime(local.year, local.month <= 6 ? 1 : 7);
+}

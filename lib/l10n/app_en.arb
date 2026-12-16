@@ -810,27 +810,9 @@
   "@deleteHistoryPhotoMessage": {
     "description": "Confirm dialog message: deleting a past photo from the history."
   },
-  "wallOnDate": "Wall on a date…",
-  "@wallOnDate": {
-    "description": "Set screen menu: shows the wall with the photos it had on a chosen day."
-  },
-  "wallOnDateBanner": "The wall on {date}",
-  "@wallOnDateBanner": {
-    "description": "Set screen banner while showing the wall on a past day.",
-    "placeholders": {
-      "date": {
-        "type": "String",
-        "example": "Dec 15, 2026"
-      }
-    }
-  },
-  "wallOnDateHint": "Each frame's photo at the end of that day, with the frames where they hang now.",
-  "@wallOnDateHint": {
-    "description": "Set screen: explains the wall shown for a past day (frame moves aren't recorded)."
-  },
   "backToToday": "Back to today",
   "@backToToday": {
-    "description": "Set screen: leaves the wall on a past day."
+    "description": "Set screen: leaves the history timeline, back to the wall as it is."
   },
   "errorLoadHistory": "Could not load the photo history.",
   "@errorLoadHistory": {
@@ -847,5 +829,79 @@
   "errorHistoryNotFound": "This photo is no longer in the history.",
   "@errorHistoryNotFound": {
     "description": "Error: the past photo was deleted (e.g. from another device)."
+  },
+  "setHistory": "History",
+  "@setHistory": {
+    "description": "Set screen menu: shows the wall's timeline, each time a photo changed."
+  },
+  "timelineEmpty": "No photo changes in this set yet.",
+  "@timelineEmpty": {
+    "description": "Snackbar: the set's history has nothing to show."
+  },
+  "timelineHint": "Slide through each time a photo changed. Frames are shown where they hang now.",
+  "@timelineHint": {
+    "description": "Set screen, history timeline: how it works (frame moves aren't recorded)."
+  },
+  "timelineCaption": "{date} · {changes}",
+  "@timelineCaption": {
+    "description": "Set screen, history timeline: the date of the change shown, and what changed.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "Dec 15, 2026"
+      },
+      "changes": {
+        "type": "String",
+        "example": "Kitchen: new photo"
+      }
+    }
+  },
+  "wallChangeAdded": "{name}: new photo",
+  "@wallChangeAdded": {
+    "description": "Set screen, history timeline: a frame got a photo.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Kitchen"
+      }
+    }
+  },
+  "wallChangeReplaced": "{name}: photo replaced",
+  "@wallChangeReplaced": {
+    "description": "Set screen, history timeline: a frame's photo was replaced (or a past one put back).",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Kitchen"
+      }
+    }
+  },
+  "wallChangeRemoved": "{name}: photo removed",
+  "@wallChangeRemoved": {
+    "description": "Set screen, history timeline: a frame's photo was removed.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Kitchen"
+      }
+    }
+  },
+  "semester": "{from}–{to} {year}",
+  "@semester": {
+    "description": "Set screen, history timeline: a half year under the slider, e.g. Jul–Dec 2026.",
+    "placeholders": {
+      "from": {
+        "type": "String",
+        "example": "Jul"
+      },
+      "to": {
+        "type": "String",
+        "example": "Dec"
+      },
+      "year": {
+        "type": "String",
+        "example": "2026"
+      }
+    }
   }
 }

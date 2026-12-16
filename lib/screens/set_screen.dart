@@ -9,13 +9,14 @@ import '../services/photo_picker.dart';
 import '../widgets/frame_photo.dart';
 import '../widgets/name_dialog.dart';
 import '../widgets/wall_canvas.dart';
+import '../widgets/wall_timeline.dart';
 import 'frame_actions.dart';
 import 'print_screen.dart';
 
 /// One set, drawn to scale like it hangs on the wall, with each frame's
 /// photo. Drag a frame to move it (saved on release), tap it to give it a
 /// photo or edit it, + to add a new or existing frame. The menu prints the
-/// set's photos, shows the wall as it was on a past day (read-only),
+/// set's photos, shows its history (the wall at each photo change),
 /// renames the set, makes its photos black and white, or deletes it.
 class SetScreen extends StatefulWidget {
   const SetScreen({
@@ -47,10 +48,11 @@ class _SetScreenState extends State<SetScreen> {
   /// Why loading failed, said in the current language when shown.
   Object? _error;
 
-  /// The past day the wall is shown on (null: today, editable), with the
-  /// set's photo history.
-  DateTime? _pastDay;
-  List<PhotoHistoryEntry> _history = const [];
+  /// The set's history while it's shown (null: the wall as it is,
+  /// editable): its photo history, every change it records, and the index
+  /// of the change shown.
+  ({List<PhotoHistoryEntry> history, List<WallEvent> events})? _timeline;
+  int _event = 0;
 
   FrameService get _service => widget.service;
 
@@ -111,44 +113,36 @@ class _SetScreenState extends State<SetScreen> {
     }
   }
 
-  /// Asks for a day, then shows the wall with the photos it had at the end
-  /// of it - read-only, until "Back to today".
-  Future<void> _showWallOnDate() async {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final day = await showDatePicker(
-      context: context,
-      initialDate: _pastDay ?? today,
-      firstDate: DateTime(2020),
-      lastDate: today,
-    );
-    if (day == null || !mounted) return;
+  /// Shows the set's history: the wall read-only, at each time a photo
+  /// changed (the latest first), until "Back to today".
+  Future<void> _showHistory() async {
     List<PhotoHistoryEntry> history = const [];
     final loaded = await runWithSnackbar(
       context,
       () async => history = await _service.photoHistory(setId: _set.id),
     );
     if (!loaded || !mounted) return;
+    final events = wallEvents(_inSet, history);
+    if (events.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.timelineEmpty)),
+      );
+      return;
+    }
     setState(() {
-      _pastDay = day;
-      _history = history;
+      _timeline = (history: history, events: events);
+      _event = events.length - 1;
     });
   }
 
-  /// The set's frames as they were at the end of [_pastDay], and a loader
-  /// for those photos: current ones from the frame, past ones from the
-  /// history.
-  ({List<Frame> frames, PhotoLoader load}) _pastWall(DateTime day) {
-    // Just before the next midnight, local time.
-    final moment = DateTime(day.year, day.month, day.day + 1)
-        .subtract(const Duration(milliseconds: 1))
-        .toUtc()
-        .toIso8601String();
+  /// The set's frames right after [event], and a loader for those photos:
+  /// current ones from the frame, past ones from the history.
+  ({List<Frame> frames, PhotoLoader load}) _wallAt(WallEvent event, List<PhotoHistoryEntry> history) {
     final entries = <int, PhotoHistoryEntry>{};
     final frames = [
       for (final frame in _inSet)
         () {
-          final then = frameAt(frame, _history, moment);
+          final then = frameAt(frame, history, event.moment);
           if (then.entry != null) entries[frame.id] = then.entry!;
           return then.frame;
         }(),
@@ -295,7 +289,7 @@ class _SetScreenState extends State<SetScreen> {
           PopupMenuButton<String>(
             onSelected: (value) {
               if (value == 'print') _print();
-              if (value == 'wall-on-date') _showWallOnDate();
+              if (value == 'history') _showHistory();
               if (value == 'rename') _rename();
               if (value == 'black-and-white') _toggleBlackAndWhite();
               if (value == 'delete') _delete();
@@ -303,13 +297,13 @@ class _SetScreenState extends State<SetScreen> {
             itemBuilder: (context) => [
               PopupMenuItem(
                 value: 'print',
-                enabled: !_loading && _error == null && _pastDay == null,
+                enabled: !_loading && _error == null && _timeline == null,
                 child: Text(l10n.printPhotos),
               ),
               PopupMenuItem(
-                value: 'wall-on-date',
-                enabled: !_loading && _error == null && _inSet.isNotEmpty,
-                child: Text(l10n.wallOnDate),
+                value: 'history',
+                enabled: !_loading && _error == null && _inSet.isNotEmpty && _timeline == null,
+                child: Text(l10n.setHistory),
               ),
               PopupMenuItem(value: 'rename', child: Text(l10n.renameSet)),
               CheckedPopupMenuItem(
@@ -323,7 +317,7 @@ class _SetScreenState extends State<SetScreen> {
           ),
         ],
       ),
-      floatingActionButton: _pastDay != null ? null : FloatingActionButton(
+      floatingActionButton: _timeline != null ? null : FloatingActionButton(
         onPressed: _loading || _error != null ? null : _add,
         tooltip: l10n.addFrameTooltip,
         child: const Icon(Icons.add),
@@ -364,31 +358,42 @@ class _SetScreenState extends State<SetScreen> {
         ),
       );
     }
-    final pastDay = _pastDay;
-    if (pastDay != null) {
-      final wall = _pastWall(pastDay);
+    final timeline = _timeline;
+    if (timeline != null) {
+      final event = timeline.events[_event];
+      final wall = _wallAt(event, timeline.history);
+      final names = {for (final f in frames) f.id: f.name};
+      final changes = [
+        for (final MapEntry(key: id, value: change) in event.changes.entries)
+          l10n.photoChange(change, names[id] ?? ''),
+      ].join(', ');
       return Column(
         children: [
-          MaterialBanner(
-            leading: const Icon(Icons.history),
-            content: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+            child: Row(
               children: [
-                Text(l10n.wallOnDateBanner(l10n.date(pastDay)), style: Theme.of(context).textTheme.titleSmall),
-                const SizedBox(height: 4),
-                Text(l10n.wallOnDateHint),
+                const Icon(Icons.history),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.timelineCaption(l10n.date(event.time), changes),
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(l10n.timelineHint, style: Theme.of(context).textTheme.bodySmall),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _timeline = null),
+                  child: Text(l10n.backToToday),
+                ),
               ],
             ),
-            actions: [
-              TextButton(
-                onPressed: () => setState(() {
-                  _pastDay = null;
-                  _history = const [];
-                }),
-                child: Text(l10n.backToToday),
-              ),
-            ],
           ),
           Expanded(
             child: Padding(
@@ -397,6 +402,18 @@ class _SetScreenState extends State<SetScreen> {
                 frames: wall.frames,
                 loadPhoto: wall.load,
                 blackAndWhite: _set.blackAndWhite,
+                highlighted: event.changes.keys.toSet(),
+              ),
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: WallTimeline(
+                events: timeline.events,
+                selected: _event,
+                onSelected: (i) => setState(() => _event = i),
               ),
             ),
           ),

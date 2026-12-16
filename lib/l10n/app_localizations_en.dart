@@ -581,18 +581,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'It\'s removed from the history and can\'t be put back. The copy in your gallery is kept.';
 
   @override
-  String get wallOnDate => 'Wall on a date…';
-
-  @override
-  String wallOnDateBanner(String date) {
-    return 'The wall on $date';
-  }
-
-  @override
-  String get wallOnDateHint =>
-      'Each frame\'s photo at the end of that day, with the frames where they hang now.';
-
-  @override
   String get backToToday => 'Back to today';
 
   @override
@@ -607,4 +595,39 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorHistoryNotFound => 'This photo is no longer in the history.';
+
+  @override
+  String get setHistory => 'History';
+
+  @override
+  String get timelineEmpty => 'No photo changes in this set yet.';
+
+  @override
+  String get timelineHint =>
+      'Slide through each time a photo changed. Frames are shown where they hang now.';
+
+  @override
+  String timelineCaption(String date, String changes) {
+    return '$date · $changes';
+  }
+
+  @override
+  String wallChangeAdded(String name) {
+    return '$name: new photo';
+  }
+
+  @override
+  String wallChangeReplaced(String name) {
+    return '$name: photo replaced';
+  }
+
+  @override
+  String wallChangeRemoved(String name) {
+    return '$name: photo removed';
+  }
+
+  @override
+  String semester(String from, String to, String year) {
+    return '$from–$to $year';
+  }
 }

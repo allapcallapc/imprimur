@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 
 import '../models/frame.dart';
+import '../models/photo_history.dart';
 import '../models/print_layout.dart';
 import '../services/frame_service.dart';
 import '../services/update_service.dart';
@@ -63,16 +64,36 @@ extension AppLocalizationsHelpers on AppLocalizations {
   /// What to tell the user about [error], thrown by a service.
   /// [moment] (a backend ISO 8601 timestamp, or a local day) as a date in
   /// this language, with the year: "Dec 15, 2026", "15 déc. 2026".
-  String date(Object moment) {
-    final day = moment is DateTime ? moment : DateTime.parse(moment as String).toLocal();
+  String date(Object moment) => _format(DateFormat.yMMMd, moment);
+
+  /// [moment] as a day without the year: "Dec 15", "15 déc.".
+  String shortDate(Object moment) => _format(DateFormat.MMMd, moment);
+
+  String _format(DateFormat Function(String locale) format, Object moment) {
+    final time = moment is DateTime ? moment.toLocal() : DateTime.parse(moment as String).toLocal();
     try {
-      return DateFormat.yMMMd(localeName).format(day);
+      return format(localeName).format(time);
     } on Exception {
       // No date names loaded for this language (the app's localization
       // delegates load them): a widget pumped on its own in a test.
-      return DateFormat.yMMMd('en_US').format(day);
+      return format('en_US').format(time);
     }
   }
+
+  /// [moment]'s half year: "Jul–Dec 2026", "juil.–déc. 2026".
+  String semesterLabel(DateTime moment) {
+    String month(int m) => _format(DateFormat.MMM, DateTime(moment.year, m));
+
+    final first = moment.month <= 6;
+    return semester(month(first ? 1 : 7), month(first ? 6 : 12), '${moment.year}');
+  }
+
+  /// What happened to [frameName]'s photo.
+  String photoChange(PhotoChange change, String frameName) => switch (change) {
+        PhotoChange.added => wallChangeAdded(frameName),
+        PhotoChange.replaced => wallChangeReplaced(frameName),
+        PhotoChange.removed => wallChangeRemoved(frameName),
+      };
 
   String describeError(Object error) => switch (error) {
         FrameServiceException e => _backendError(e),

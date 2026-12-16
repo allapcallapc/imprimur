@@ -1064,25 +1064,7 @@ abstract class AppLocalizations {
   /// **'It\'s removed from the history and can\'t be put back. The copy in your gallery is kept.'**
   String get deleteHistoryPhotoMessage;
 
-  /// Set screen menu: shows the wall with the photos it had on a chosen day.
-  ///
-  /// In en, this message translates to:
-  /// **'Wall on a date…'**
-  String get wallOnDate;
-
-  /// Set screen banner while showing the wall on a past day.
-  ///
-  /// In en, this message translates to:
-  /// **'The wall on {date}'**
-  String wallOnDateBanner(String date);
-
-  /// Set screen: explains the wall shown for a past day (frame moves aren't recorded).
-  ///
-  /// In en, this message translates to:
-  /// **'Each frame\'s photo at the end of that day, with the frames where they hang now.'**
-  String get wallOnDateHint;
-
-  /// Set screen: leaves the wall on a past day.
+  /// Set screen: leaves the history timeline, back to the wall as it is.
   ///
   /// In en, this message translates to:
   /// **'Back to today'**
@@ -1111,6 +1093,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This photo is no longer in the history.'**
   String get errorHistoryNotFound;
+
+  /// Set screen menu: shows the wall's timeline, each time a photo changed.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get setHistory;
+
+  /// Snackbar: the set's history has nothing to show.
+  ///
+  /// In en, this message translates to:
+  /// **'No photo changes in this set yet.'**
+  String get timelineEmpty;
+
+  /// Set screen, history timeline: how it works (frame moves aren't recorded).
+  ///
+  /// In en, this message translates to:
+  /// **'Slide through each time a photo changed. Frames are shown where they hang now.'**
+  String get timelineHint;
+
+  /// Set screen, history timeline: the date of the change shown, and what changed.
+  ///
+  /// In en, this message translates to:
+  /// **'{date} · {changes}'**
+  String timelineCaption(String date, String changes);
+
+  /// Set screen, history timeline: a frame got a photo.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}: new photo'**
+  String wallChangeAdded(String name);
+
+  /// Set screen, history timeline: a frame's photo was replaced (or a past one put back).
+  ///
+  /// In en, this message translates to:
+  /// **'{name}: photo replaced'**
+  String wallChangeReplaced(String name);
+
+  /// Set screen, history timeline: a frame's photo was removed.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}: photo removed'**
+  String wallChangeRemoved(String name);
+
+  /// Set screen, history timeline: a half year under the slider, e.g. Jul–Dec 2026.
+  ///
+  /// In en, this message translates to:
+  /// **'{from}–{to} {year}'**
+  String semester(String from, String to, String year);
 }
 
 class _AppLocalizationsDelegate

@@ -237,11 +237,17 @@ are 404 `history_not_found`.
 
 In the app, a frame's menu has **History** (`lib/screens/photo_history_screen.dart`):
 each past photo, cropped and grey as the frame shows it, with its dates,
-**Put back** and **Delete** (confirmed). The set screen's menu has **Wall
-on a date…**: pick a day, and the wall is drawn read-only with each
-frame's photo at the end of that day (`frameAt` in
-`lib/models/photo_history.dart`), frames where they hang now (moves aren't
-recorded), until **Back to today**. `FrameService.historyPhoto` caches past
+**Put back** and **Delete** (confirmed). The set screen's menu has
+**History**: a timeline under the wall (`lib/widgets/wall_timeline.dart`)
+with a stop each time a photo in the set changed (`wallEvents` in
+`lib/models/photo_history.dart`: added, replaced or removed - changes
+within 2 seconds are one stop, as a replacement's archive and new photo
+are a few milliseconds apart), grouped under half years ("Jul–Dec 2026").
+Each stop draws the wall read-only right after that change (`frameAt`),
+the frames that changed highlighted and a caption saying what changed;
+frames are where they hang now (moves aren't recorded). It opens on the
+latest change, until **Back to today**. No route of its own: it's the
+set's `GET /photo-history?setId=` plus the frames' current photos. `FrameService.historyPhoto` caches past
 photos with the current ones; putting one back reuses its bytes. The MCP
 server has `list_photo_history` and `put_back_photo`.
 
