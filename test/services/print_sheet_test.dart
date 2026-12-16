@@ -22,8 +22,7 @@ PrintPhoto piece(int id, Uint8List bytes, {double inchesWide = 4, double inchesH
     PrintPhoto(
       id: id,
       bytes: bytes,
-      visibleMm: Size(inchesWide * 25.4, inchesHigh * 25.4),
-      bleedMm: 0,
+      cut: PrintCut(visibleMm: Size(inchesWide * 25.4, inchesHigh * 25.4), bleedMm: 0),
       crop: PhotoCrop.centred,
       blackAndWhite: grey,
       label: 'Frame $id — 4 × 6 in',
@@ -126,9 +125,83 @@ void main() {
     }
   });
 
+  test('cut to the whole frame, an 8 × 10 frame\'s print fits on Letter', () async {
+    // The gallery wall's 10 × 8 in frames, a 6.5 × 4.5 in opening: their
+    // marks and label go on the print, so each fits on a Letter page.
+    const cut = PrintCut(visibleMm: Size(6.5 * 25.4, 4.5 * 25.4), bleedMm: 3, wholeFrameMm: Size(254, 203.2));
+    expect(cut.marksOutside, isFalse);
+    final pdf = await buildPrintPdf(PrintRequest(
+      title: 'Whole',
+      paper: PaperSize.letter,
+      photos: [
+        for (var id = 1; id <= 2; id++)
+          PrintPhoto(
+            id: id,
+            bytes: photo(90, 60),
+            cut: cut,
+            crop: PhotoCrop.centred,
+            blackAndWhite: id == 2,
+            label: 'Tennis courts · 10 × 8 in',
+          ),
+      ],
+    ));
+    final boxes = RegExp(r'/MediaBox ?\[0 0 (\S+) (\S+)\]').allMatches(text(pdf)).toList();
+    expect([for (final box in boxes) (box[1], box[2])], [('612', '792'), ('612', '792')]);
+  });
+
   test('builds an empty PDF from nothing', () async {
     final pdf = await buildPrintPdf(const PrintRequest(title: 'None', paper: PaperSize.letter, photos: []));
     expect(text(pdf), startsWith('%PDF'));
+  });
+
+  group('PrintCut', () {
+    // A 10 × 8 in frame with a 6.5 × 4.5 in opening.
+    final frame = Frame(
+      id: 1,
+      name: 'Tennis courts',
+      widthMm: 254,
+      heightMm: 203.2,
+      openingWidthMm: 6.5 * 25.4,
+      openingHeightMm: 4.5 * 25.4,
+    );
+
+    test('the whole frame: its size, the photo centred where the opening is', () {
+      final cut = PrintCut.of(frame, wholeFrame: true);
+      expect(cut.sizeMm, const Size(254, 203.2));
+      expect(cut.openingMm.dx, closeTo((254 - 165.1) / 2, 1e-9));
+      expect(cut.openingMm.dy, closeTo((203.2 - 114.3) / 2, 1e-9));
+      // The opening and 3 mm more on each side.
+      expect(cut.photoAreaMm.left, closeTo(cut.openingMm.dx - 3, 1e-9));
+      expect(cut.photoAreaMm.width, closeTo(165.1 + 6, 1e-9));
+      expect(cut.marksOutside, isFalse);
+    });
+
+    test('the photo alone: its opening and bleed, marks around it', () {
+      final cut = PrintCut.of(frame, wholeFrame: false);
+      expect(cut.sizeMm, frame.printSizeMm);
+      expect(cut.openingMm, const Offset(3, 3));
+      expect(cut.photoAreaMm, Offset.zero & frame.printSizeMm);
+      expect(cut.marksOutside, isTrue);
+    });
+
+    test('a frame without a mat is cut to its photo either way', () {
+      final noMat = Frame(id: 2, name: 'Full', widthMm: 100, heightMm: 150, openingWidthMm: 100, openingHeightMm: 150);
+      expect(PrintCut.of(noMat, wholeFrame: true).wholeFrameMm, isNull);
+      final noOpening = Frame(id: 3, name: 'Plain', widthMm: 100, heightMm: 150);
+      expect(PrintCut.of(noOpening, wholeFrame: true).wholeFrameMm, isNull);
+    });
+
+    test('a border too narrow for the label puts the marks around it, the photo never past the cut', () {
+      // 4 mm of mat on each side: less than the 3 mm bleed + a label.
+      final narrow = Frame(id: 4, name: 'Narrow', widthMm: 108, heightMm: 158, openingWidthMm: 100, openingHeightMm: 150);
+      final cut = PrintCut.of(narrow, wholeFrame: true);
+      expect(cut.sizeMm, const Size(108, 158));
+      expect(cut.marksOutside, isTrue);
+      expect(cut.photoAreaMm, const Rect.fromLTWH(1, 1, 106, 156));
+
+      final tight = Frame(id: 5, name: 'Tight', widthMm: 104, heightMm: 154, openingWidthMm: 100, openingHeightMm: 150);
+      expect(PrintCut.of(tight, wholeFrame: true).photoAreaMm, const Rect.fromLTWH(0, 0, 104, 154));
+    });
   });
 
   group('photoRectOnPrint', () {

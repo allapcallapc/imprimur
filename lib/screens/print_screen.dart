@@ -61,6 +61,9 @@ class _PrintScreenState extends State<PrintScreen> {
   ];
   late final Set<int> _selected = {for (final f in _frames) f.frame.id};
   var _paper = PaperSize.letter;
+
+  /// Whether a frame with a mat gets a print of its whole size (PrintCut).
+  var _wholeFrame = true;
   var _building = false;
 
   /// Each photo's size in pixels, read once (for its pixels per inch).
@@ -77,9 +80,11 @@ class _PrintScreenState extends State<PrintScreen> {
       ];
 
   PrintLayout get _layout => layOut(
-        [for (final f in _chosen) PrintPiece(f.frame.id, f.frame.printSizeMm)],
+        [for (final f in _chosen) PrintPiece.of(f.frame.id, _cutOf(f.frame))],
         _paper,
       );
+
+  PrintCut _cutOf(Frame frame) => PrintCut.of(frame, wholeFrame: _wholeFrame);
 
   String _paperName(PaperSize paper) {
     final l10n = context.l10n;
@@ -111,11 +116,10 @@ class _PrintScreenState extends State<PrintScreen> {
             PrintPhoto(
               id: f.frame.id,
               bytes: photos[i].bytes,
-              visibleMm: f.frame.photoSizeMm,
-              bleedMm: f.frame.printBleed,
+              cut: _cutOf(f.frame),
               crop: f.frame.crop,
               blackAndWhite: f.blackAndWhite,
-              label: l10n.printLabel(f.frame.name, l10n.printSizeOf(f.frame)),
+              label: l10n.printLabel(f.frame.name, l10n.printSizeOf(f.frame, wholeFrame: _wholeFrame)),
             ),
         ],
       );
@@ -182,6 +186,14 @@ class _PrintScreenState extends State<PrintScreen> {
               ],
             ),
           ),
+          if (_frames.any((f) => f.frame.hasMat))
+            SwitchListTile(
+              key: const ValueKey('whole-frame'),
+              title: Text(l10n.printWholeFrame),
+              subtitle: Text(l10n.printWholeFrameHint),
+              value: _wholeFrame,
+              onChanged: _building ? null : (on) => setState(() => _wholeFrame = on),
+            ),
           for (final f in _frames) _tile(f, oversized: layout.oversized.contains(f.frame.id)),
         ],
       ),
@@ -224,7 +236,7 @@ class _PrintScreenState extends State<PrintScreen> {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.printCutSize(l10n.printSizeOf(frame))),
+          Text(l10n.printCutSize(l10n.printSizeOf(frame, wholeFrame: _wholeFrame))),
           FutureBuilder<Size>(
             future: _pixelsOf(frame),
             builder: (context, snapshot) {

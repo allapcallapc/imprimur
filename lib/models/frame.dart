@@ -222,6 +222,12 @@ class Frame {
     return Size(visible.width + 2 * printBleed, visible.height + 2 * printBleed);
   }
 
+  /// Whether the photo opening is smaller than the frame (a mat around it),
+  /// beyond [openingToleranceMm].
+  bool get hasMat =>
+      hasOpening &&
+      (widthMm - openingWidthMm! > openingToleranceMm || heightMm - openingHeightMm! > openingToleranceMm);
+
   /// How far a print reaches past what shows, on each side: [printBleedMm]
   /// behind a mat, none without a known opening.
   double get printBleed => hasOpening ? printBleedMm : 0;

@@ -997,6 +997,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} · {size}'**
   String printLabel(String name, String size);
+
+  /// Print screen switch: cut each print to its frame's full size, with white around the photo, instead of to the photo alone.
+  ///
+  /// In en, this message translates to:
+  /// **'Cut to the whole frame'**
+  String get printWholeFrame;
+
+  /// Print screen: explains the "Cut to the whole frame" switch.
+  ///
+  /// In en, this message translates to:
+  /// **'White around the photo, so the print fills the frame behind its mat, already centred.'**
+  String get printWholeFrameHint;
 }
 
 class _AppLocalizationsDelegate

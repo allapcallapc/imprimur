@@ -128,11 +128,19 @@ void main() {
     expect(find.text('Kitchen'), findsOneWidget);
     expect(find.text('Hall'), findsOneWidget);
     expect(find.text('Empty'), findsNothing);
-    expect(find.text('Printed 4.24 × 6.24 in'), findsOneWidget);
+    // The kitchen frame has a mat: cut to the whole frame by default.
+    expect(find.text('Printed 5 × 7 in'), findsOneWidget);
     expect(find.text('Printed 8 × 10 in'), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('whole-frame'))).value, isTrue);
     expect(text(tester, 'print-ppi-1'), '283 pixels per inch: sharp.');
     expect(text(tester, 'print-ppi-2'), 'Only 50 pixels per inch: it may look blurry.');
     expect(find.byKey(const ValueKey('print-hint')), findsOneWidget);
+
+    // Or to the photo alone, 3 mm past its opening on every side.
+    await tester.tap(find.text('Cut to the whole frame'));
+    await tester.pump();
+    expect(find.text('Printed 4.24 × 6.24 in'), findsOneWidget);
+    expect(find.text('Printed 5 × 7 in'), findsNothing);
 
     // The 8 × 10 gets a page of its own: two pages.
     expect(find.byKey(const ValueKey('print-oversized-1')), findsNothing);
@@ -200,6 +208,14 @@ void main() {
     expect(find.text("Couldn't create the PDF."), findsOneWidget);
   });
 
+  testWidgets('offers no whole-frame choice when no frame has a mat', (tester) async {
+    await setUpBackend(tester, frameList: [frames()[1]]);
+    await pumpPrint(tester);
+
+    expect(find.byKey(const ValueKey('whole-frame')), findsNothing);
+    expect(find.text('Printed 8 × 10 in'), findsOneWidget);
+  });
+
   testWidgets('says there\'s nothing to print without photos', (tester) async {
     await setUpBackend(tester, frameList: [frames().last]);
     await pumpPrint(tester);
@@ -225,7 +241,8 @@ void main() {
     ));
     await waitFor(tester, () => find.byKey(const ValueKey('print-ppi-1')).evaluate().isNotEmpty);
 
-    expect(find.text('Imprimée en 4,24 × 6,24 po'), findsOneWidget);
+    expect(find.text('Imprimée en 5 × 7 po'), findsOneWidget);
+    expect(find.text('Couper au format du cadre'), findsOneWidget);
     expect(text(tester, 'print-ppi-1'), '283 pixels par pouce : nette.');
     expect(button(tester), 'Créer le PDF (2 pages)');
   });

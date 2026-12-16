@@ -194,9 +194,15 @@ Each photo is printed at its opening plus 3 mm on every side
 white edge (a frame without an opening: the whole frame, no extra). The
 opening shows exactly what the crop screen showed, with the photo reaching
 on into the extra (`photoRectOnPrint`: only where the photo has nothing
-more past an edge is it enlarged or slid, by at most the 3 mm). It's grey
-when it shows grey, with cut marks at its corners and "name · printed size" under
-it to check with a ruler; the screen says to print at 100% ("Actual
+more past an edge is it enlarged or slid, by at most the 3 mm). For a
+frame with a mat, **Cut to the whole frame** (on by default) cuts the print
+to the frame's size instead, the photo centred where the opening is and
+white around it, so it fills the frame like its paper insert, already
+centred (`PrintCut` in `lib/models/print_layout.dart`); its cut line and
+label are then printed on it, in the white hidden by the mat, which takes
+less paper (a whole 8 × 10 fits on Letter). It's grey when it shows grey,
+with cut marks at its corners and "name · printed size" under it to check
+with a ruler; the screen says to print at 100% ("Actual
 size"). `lib/models/print_layout.dart` packs the photos in rows, the
 largest first, each turned whichever way keeps the row lowest; and
 `lib/services/print_sheet.dart` draws the PDF with the `pdf` package: a

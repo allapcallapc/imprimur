@@ -1,5 +1,7 @@
 import 'dart:math' as math;
-import 'dart:ui' show Offset, Size;
+import 'dart:ui' show Offset, Rect, Size;
+
+import 'frame.dart';
 
 /// The paper the photos are printed on.
 enum PaperSize {
@@ -31,13 +33,76 @@ const markSpaceMm = 4.0;
 /// Room under a photo (beyond [markSpaceMm]) for its label.
 const labelSpaceMm = 4.0;
 
+/// Room on each side of a piece whose marks and label are on it
+/// ([PrintPiece.marksOutside] false), so two such pieces never share a cut
+/// line. With it, a whole 8 × 10 in frame still fits on Letter.
+const insideGapMm = 1.0;
+
+/// A label printed on a piece needs a white border at least this high
+/// under its photo (see [PrintCut.marksOutside]).
+const insideLabelBandMm = 6.0;
+
+/// Where a frame's print is cut, and where its photo goes in that: the
+/// part that shows ([visibleMm]: the opening, Frame.photoSizeMm) and how
+/// far the photo reaches past it on each side ([bleedMm],
+/// Frame.printBleed). With [wholeFrameMm] (the frame's size) the print is
+/// cut to the whole frame, the photo centred where the opening is and
+/// white around it, so it fills the frame behind its mat.
+class PrintCut {
+  const PrintCut({required this.visibleMm, required this.bleedMm, this.wholeFrameMm});
+
+  /// [frame]'s print: cut to the whole frame when [wholeFrame] and its
+  /// opening is smaller than it, else to the photo and its bleed.
+  factory PrintCut.of(Frame frame, {required bool wholeFrame}) => PrintCut(
+        visibleMm: frame.photoSizeMm,
+        bleedMm: frame.printBleed,
+        wholeFrameMm: wholeFrame && frame.hasMat ? Size(frame.widthMm, frame.heightMm) : null,
+      );
+
+  final Size visibleMm;
+  final double bleedMm;
+  final Size? wholeFrameMm;
+
+  /// The size it's cut to: the whole frame, else the photo with its bleed
+  /// (Frame.printSizeMm).
+  Size get sizeMm => wholeFrameMm ?? Size(visibleMm.width + 2 * bleedMm, visibleMm.height + 2 * bleedMm);
+
+  /// Where the opening is, from the cut's top-left corner.
+  Offset get openingMm => wholeFrameMm == null
+      ? Offset(bleedMm, bleedMm)
+      : Offset((wholeFrameMm!.width - visibleMm.width) / 2, (wholeFrameMm!.height - visibleMm.height) / 2);
+
+  /// Where the photo is printed, from the cut's top-left corner: the
+  /// opening and its bleed, never past the cut.
+  Rect get photoAreaMm => Rect.fromLTWH(
+        openingMm.dx - bleedMm,
+        openingMm.dy - bleedMm,
+        visibleMm.width + 2 * bleedMm,
+        visibleMm.height + 2 * bleedMm,
+      ).intersect(Offset.zero & sizeMm);
+
+  /// Whether its cut marks and label go around it. Cut to the whole frame,
+  /// they go on it instead - the cut line drawn on its edge, the label in
+  /// the white border under the photo, both hidden by the mat - when that
+  /// border has room for the label.
+  bool get marksOutside => wholeFrameMm == null || sizeMm.height - photoAreaMm.bottom < insideLabelBandMm;
+}
+
 /// One photo to place: [id] names it, [sizeMm] is the part that's cut out
-/// (see Frame.printSizeMm), upright.
+/// (see Frame.printSizeMm), upright. Its cut marks and label go around it
+/// when [marksOutside], else on it (in its white border, hidden by the
+/// mat - see print_sheet.dart), which takes less paper.
 class PrintPiece {
-  const PrintPiece(this.id, this.sizeMm);
+  const PrintPiece(this.id, this.sizeMm, {this.marksOutside = true});
+
+  /// The piece [cut] makes.
+  PrintPiece.of(this.id, PrintCut cut)
+      : sizeMm = cut.sizeMm,
+        marksOutside = cut.marksOutside;
 
   final int id;
   final Size sizeMm;
+  final bool marksOutside;
 }
 
 /// Where a [PrintPiece] goes: on [page], with the photo's top-left corner
@@ -73,13 +138,19 @@ class PrintLayout {
   final Set<int> oversized;
 }
 
-/// The space a photo takes on the page, its marks and label included.
-Size _footprint(Size photo) =>
-    Size(photo.width + 2 * markSpaceMm, photo.height + 2 * markSpaceMm + labelSpaceMm);
+/// How far a piece's cut starts from the left and top of the space it
+/// takes on the page.
+double _inset(PrintPiece piece) => piece.marksOutside ? markSpaceMm : insideGapMm;
 
-/// A page just large enough for one photo of [photo]'s size.
-Size _ownPage(Size photo) {
-  final footprint = _footprint(photo);
+/// The space [piece] takes on the page, its marks and label included, when
+/// it's [size] across (turned or not).
+Size _footprint(PrintPiece piece, Size size) => piece.marksOutside
+    ? Size(size.width + 2 * markSpaceMm, size.height + 2 * markSpaceMm + labelSpaceMm)
+    : Size(size.width + 2 * insideGapMm, size.height + 2 * insideGapMm);
+
+/// A page just large enough for [piece].
+Size _ownPage(PrintPiece piece) {
+  final footprint = _footprint(piece, piece.sizeMm);
   return Size(footprint.width + 2 * pageMarginMm, footprint.height + 2 * pageMarginMm);
 }
 
@@ -96,10 +167,10 @@ PrintLayout layOut(List<PrintPiece> pieces, PaperSize paper) {
     placed.add(PlacedPiece(
       piece: piece,
       page: pages.length,
-      topLeftMm: const Offset(pageMarginMm + markSpaceMm, pageMarginMm + markSpaceMm),
+      topLeftMm: Offset(pageMarginMm + _inset(piece), pageMarginMm + _inset(piece)),
       rotated: false,
     ));
-    pages.add(_ownPage(piece.sizeMm));
+    pages.add(_ownPage(piece));
   }
 
   final sheet = paper.sizeMm;
@@ -125,8 +196,8 @@ PrintLayout layOut(List<PrintPiece> pieces, PaperSize paper) {
 
   for (final piece in sorted) {
     final ways = [
-      (rotated: false, footprint: _footprint(piece.sizeMm)),
-      (rotated: true, footprint: _footprint(piece.sizeMm.flipped)),
+      (rotated: false, footprint: _footprint(piece, piece.sizeMm)),
+      (rotated: true, footprint: _footprint(piece, piece.sizeMm.flipped)),
     ].where((w) => fits(w.footprint)).toList();
     if (ways.isEmpty) {
       oversized.add(piece.id);
@@ -167,8 +238,8 @@ PrintLayout layOut(List<PrintPiece> pieces, PaperSize paper) {
       piece: piece,
       page: page!,
       topLeftMm: Offset(
-        pageMarginMm + rowRight + markSpaceMm,
-        pageMarginMm + rowTop + markSpaceMm,
+        pageMarginMm + rowRight + _inset(piece),
+        pageMarginMm + rowTop + _inset(piece),
       ),
       rotated: chosen.rotated,
     ));

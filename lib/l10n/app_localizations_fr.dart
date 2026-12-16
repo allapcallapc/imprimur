@@ -537,4 +537,11 @@ class AppLocalizationsFr extends AppLocalizations {
   String printLabel(String name, String size) {
     return '$name · $size';
   }
+
+  @override
+  String get printWholeFrame => 'Couper au format du cadre';
+
+  @override
+  String get printWholeFrameHint =>
+      'Du blanc autour de la photo, pour que le tirage remplisse le cadre derrière le passe-partout, déjà centré.';
 }

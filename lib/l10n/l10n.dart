@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/frame.dart';
+import '../models/print_layout.dart';
 import '../services/frame_service.dart';
 import '../services/update_service.dart';
 import 'app_localizations.dart';
@@ -48,10 +49,10 @@ extension AppLocalizationsHelpers on AppLocalizations {
     return _size(frame.unit, size.width, size.height);
   }
 
-  /// The size [frame]'s photo is printed and cut to (Frame.printSizeMm),
-  /// e.g. "4.24 × 6.24 in".
-  String printSizeOf(Frame frame) {
-    final size = frame.printSizeMm;
+  /// The size [frame]'s print is cut to (PrintCut.of), e.g. "4.24 × 6.24
+  /// in" for the photo and its bleed, "5 × 7 in" for the [wholeFrame].
+  String printSizeOf(Frame frame, {bool wholeFrame = false}) {
+    final size = PrintCut.of(frame, wholeFrame: wholeFrame).sizeMm;
     return _size(frame.unit, size.width, size.height);
   }
 

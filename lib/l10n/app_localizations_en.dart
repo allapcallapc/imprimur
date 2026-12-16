@@ -535,4 +535,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String printLabel(String name, String size) {
     return '$name · $size';
   }
+
+  @override
+  String get printWholeFrame => 'Cut to the whole frame';
+
+  @override
+  String get printWholeFrameHint =>
+      'White around the photo, so the print fills the frame behind its mat, already centred.';
 }

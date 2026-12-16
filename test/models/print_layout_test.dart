@@ -100,4 +100,25 @@ void main() {
   test('nothing to print, no pages', () {
     expect(layOut(const [], PaperSize.letter).pages, isEmpty);
   });
+
+  test('pieces with their marks on them need only a small gap: a whole 8 × 10 fits Letter', () {
+    final layout = layOut([const PrintPiece(1, Size(203.2, 254), marksOutside: false)], PaperSize.letter);
+    expect(layout.oversized, isEmpty);
+    expect(layout.placed.single.topLeftMm, const Offset(pageMarginMm + insideGapMm, pageMarginMm + insideGapMm));
+    // With its marks around it, it doesn't.
+    expect(layOut([const PrintPiece(1, Size(203.2, 254))], PaperSize.letter).oversized, {1});
+  });
+
+  test('pieces with their marks on them never touch', () {
+    final layout = layOut([
+      for (var i = 0; i < 6; i++) PrintPiece(i, const Size(127, 88.9), marksOutside: false),
+    ], PaperSize.letter);
+    final rects = [for (final p in layout.placed) (p.page, p.topLeftMm & p.sizeOnPageMm)];
+    for (final (pageA, a) in rects) {
+      for (final (pageB, b) in rects) {
+        if (identical(a, b) || pageA != pageB) continue;
+        expect(a.inflate(insideGapMm - 1e-9).overlaps(b.inflate(insideGapMm - 1e-9)), isFalse);
+      }
+    }
+  });
 }

@@ -149,5 +149,7 @@
   "createPdf": "Créer le PDF ({pages, plural, =1{1 page} other{{pages} pages}})",
   "creatingPdf": "Création du PDF…",
   "pdfFailed": "Impossible de créer le PDF.",
-  "printLabel": "{name} · {size}"
+  "printLabel": "{name} · {size}",
+  "printWholeFrame": "Couper au format du cadre",
+  "printWholeFrameHint": "Du blanc autour de la photo, pour que le tirage remplisse le cadre derrière le passe-partout, déjà centré."
 }

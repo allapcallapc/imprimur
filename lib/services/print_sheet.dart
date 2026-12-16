@@ -10,17 +10,14 @@ import 'package:vector_math/vector_math_64.dart' show Matrix4;
 import '../models/frame.dart';
 import '../models/print_layout.dart';
 
-/// One photo to print: its image file as uploaded ([bytes]), the part that
-/// shows ([visibleMm]: the opening, Frame.photoSizeMm) and how far the
-/// print reaches past it on each side ([bleedMm], Frame.printBleed), how
-/// it's cropped, whether in black and white, and the [label] printed under
-/// it.
+/// One photo to print: its image file as uploaded ([bytes]), where it's
+/// cut and where the photo goes in that ([cut]), how it's cropped, whether
+/// in black and white, and the [label] printed with it.
 class PrintPhoto {
   const PrintPhoto({
     required this.id,
     required this.bytes,
-    required this.visibleMm,
-    required this.bleedMm,
+    required this.cut,
     required this.crop,
     required this.blackAndWhite,
     required this.label,
@@ -28,14 +25,10 @@ class PrintPhoto {
 
   final int id;
   final Uint8List bytes;
-  final Size visibleMm;
-  final double bleedMm;
+  final PrintCut cut;
   final PhotoCrop crop;
   final bool blackAndWhite;
   final String label;
-
-  /// The size it's cut to (Frame.printSizeMm).
-  Size get sizeMm => Size(visibleMm.width + 2 * bleedMm, visibleMm.height + 2 * bleedMm);
 }
 
 /// What to print, and on which paper - everything [buildPrintPdf] needs,
@@ -55,6 +48,10 @@ const _markGapMm = 1.0;
 const _markLengthMm = 2.5;
 
 const _labelFontSize = 7.0;
+
+/// A label on the piece sits this far above its bottom edge (its baseline)
+/// and in from its left edge (see PrintCut.marksOutside).
+const _insideLabelInsetMm = 2.5;
 
 /// Where a photo of [photo]'s shape is drawn on its print, from the cut's
 /// top-left corner (in [visible]'s unit): exactly as the screen draws it in
@@ -99,7 +96,7 @@ Rect photoRectOnPrint(Size photo, Size visible, double bleed, PhotoCrop crop) {
 /// modes). Cropping clips the photo.
 Future<Uint8List> buildPrintPdf(PrintRequest request) {
   final layout = layOut(
-    [for (final photo in request.photos) PrintPiece(photo.id, photo.sizeMm)],
+    [for (final photo in request.photos) PrintPiece.of(photo.id, photo.cut)],
     request.paper,
   );
   final document = PdfDocument();
@@ -163,8 +160,9 @@ void _drawPiece(
   PdfFont font,
 ) {
   const pt = _pointsPerMm;
-  final width = photo.sizeMm.width * pt;
-  final height = photo.sizeMm.height * pt;
+  final cut = photo.cut;
+  final width = cut.sizeMm.width * pt;
+  final height = cut.sizeMm.height * pt;
   final onPage = placed.sizeOnPageMm;
   // The photo's bottom-left corner on the page (PDF measures up from the
   // bottom).
@@ -174,25 +172,37 @@ void _drawPiece(
   graphics.saveContext();
   // From here on the photo is drawn upright with its bottom-left corner at
   // (0, 0) - turned a quarter turn onto the page when [placed] is rotated.
-  graphics.setTransform(
-    placed.rotated
-        ? Matrix4(0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, left + onPage.width * pt, bottom, 0, 1)
-        : Matrix4.translationValues(left, bottom, 0),
-  );
+  graphics.setTransform(_upright(placed, left, bottom, onPage));
 
-  // The photo, cropped as on screen (photoRectOnPrint) and clipped to the
-  // cut.
+  // The photo, cropped as on screen (photoRectOnPrint) and clipped to its
+  // area (the paper stays white around it).
+  final area = cut.photoAreaMm;
   graphics.saveContext();
-  graphics.drawRect(0, 0, width, height);
+  graphics.drawRect(area.left * pt, height - area.bottom * pt, area.width * pt, area.height * pt);
   graphics.clipPath();
   final rect = photoRectOnPrint(
     Size(image.width.toDouble(), image.height.toDouble()),
-    photo.visibleMm,
-    photo.bleedMm,
+    cut.visibleMm,
+    cut.bleedMm,
     photo.crop,
-  );
+  ).shift(cut.openingMm - Offset(cut.bleedMm, cut.bleedMm));
   graphics.drawImage(image, rect.left * pt, height - rect.bottom * pt, rect.width * pt, rect.height * pt);
   graphics.restoreContext();
+
+  if (!cut.marksOutside) {
+    // The cut line on the piece's edge, and the label in its white border:
+    // hidden behind the mat once it's framed.
+    graphics.setStrokeColor(_insideMarkColor);
+    graphics.setLineWidth(0.3);
+    graphics.drawRect(0, 0, width, height);
+    graphics.strokePath();
+    const inset = _insideLabelInsetMm * pt;
+    final label = _fitted(font, _printable(font, photo.label), width - 2 * inset);
+    graphics.setFillColor(_insideMarkColor);
+    graphics.drawString(font, _labelFontSize, label, inset, inset);
+    graphics.restoreContext();
+    return;
+  }
 
   // Cut marks: at each corner, a short line along each edge, outside it.
   graphics.setStrokeColor(PdfColors.black);
@@ -223,6 +233,16 @@ void _drawPiece(
     bottom - (markSpaceMm + 2.5) * pt,
   );
 }
+
+/// Grey: the cut line and label printed on a piece are only guides.
+const _insideMarkColor = PdfColor(0.55, 0.55, 0.55);
+
+/// Puts (0, 0) at the photo's bottom-left corner, upright - turned a
+/// quarter turn onto the page when [placed] is rotated. [left] and [bottom]
+/// are its corner on the page, in points.
+Matrix4 _upright(PlacedPiece placed, double left, double bottom, Size onPage) => placed.rotated
+    ? Matrix4(0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, left + onPage.width * _pointsPerMm, bottom, 0, 1)
+    : Matrix4.translationValues(left, bottom, 0);
 
 /// Plain stand-ins for punctuation the label font may lack.
 const _plainPunctuation = {

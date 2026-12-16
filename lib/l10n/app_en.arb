@@ -741,5 +741,13 @@
         "example": "4.24 × 6.24 in"
       }
     }
+  },
+  "printWholeFrame": "Cut to the whole frame",
+  "@printWholeFrame": {
+    "description": "Print screen switch: cut each print to its frame's full size, with white around the photo, instead of to the photo alone."
+  },
+  "printWholeFrameHint": "White around the photo, so the print fills the frame behind its mat, already centred.",
+  "@printWholeFrameHint": {
+    "description": "Print screen: explains the \"Cut to the whole frame\" switch."
   }
 }
