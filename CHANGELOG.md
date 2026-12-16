@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.0](https://github.com/allapcallapc/imprimur/compare/v0.4.0...v0.5.0) (2026-12-16)
+
+
+### Features
+
+* black and white photos, per set with a per-frame override ([#15](https://github.com/allapcallapc/imprimur/issues/15)) ([628c1da](https://github.com/allapcallapc/imprimur/commit/628c1daf654f4765acd6cb5263aa789851c63aba))
+* crop a frame's photo to its opening ([#14](https://github.com/allapcallapc/imprimur/issues/14)) ([311bab9](https://github.com/allapcallapc/imprimur/commit/311bab9c586fa4e8f0d6f0b5377ca04daee88e66))
+* print photos at their exact size as a PDF ([#16](https://github.com/allapcallapc/imprimur/issues/16)) ([5c5771e](https://github.com/allapcallapc/imprimur/commit/5c5771e16b79362c839a9f0616d4416208d5872d))
+
 ## [0.4.0](https://github.com/allapcallapc/imprimur/compare/v0.3.0...v0.4.0) (2026-12-12)
 
 
