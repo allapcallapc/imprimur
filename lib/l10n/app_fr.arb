@@ -151,5 +151,6 @@
   "pdfFailed": "Impossible de créer le PDF.",
   "printLabel": "{name} · {size}",
   "printWholeFrame": "Couper au format du cadre",
-  "printWholeFrameHint": "Du blanc autour de la photo, pour que le tirage remplisse le cadre derrière le passe-partout, déjà centré."
+  "printWholeFrameHint": "Du blanc autour de la photo, pour que le tirage remplisse le cadre derrière le passe-partout, déjà centré.",
+  "printSelectAll": "Toutes les photos ({selected} sur {total})"
 }

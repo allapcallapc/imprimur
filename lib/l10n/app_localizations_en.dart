@@ -542,4 +542,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get printWholeFrameHint =>
       'White around the photo, so the print fills the frame behind its mat, already centred.';
+
+  @override
+  String printSelectAll(int selected, int total) {
+    return 'All photos ($selected of $total)';
+  }
 }

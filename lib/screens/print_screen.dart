@@ -194,6 +194,8 @@ class _PrintScreenState extends State<PrintScreen> {
               value: _wholeFrame,
               onChanged: _building ? null : (on) => setState(() => _wholeFrame = on),
             ),
+          const Divider(),
+          if (_frames.length > 1) _selectAll(),
           for (final f in _frames) _tile(f, oversized: layout.oversized.contains(f.frame.id)),
         ],
       ),
@@ -209,6 +211,30 @@ class _PrintScreenState extends State<PrintScreen> {
             label: Text(_building ? l10n.creatingPdf : l10n.createPdf(layout.pages.length)),
           ),
         ),
+      ),
+    );
+  }
+
+  /// Ticks every photo, or none when they all are; shows how many are.
+  Widget _selectAll() {
+    final all = _selected.length == _frames.length;
+    return CheckboxListTile(
+      key: const ValueKey('select-all'),
+      tristate: true,
+      // Partly ticked shows a dash; tapping it ticks them all.
+      value: all ? true : (_selected.isEmpty ? false : null),
+      onChanged: _building
+          ? null
+          : (_) => setState(() {
+                if (all) {
+                  _selected.clear();
+                } else {
+                  _selected.addAll([for (final f in _frames) f.frame.id]);
+                }
+              }),
+      title: Text(
+        context.l10n.printSelectAll(_selected.length, _frames.length),
+        style: Theme.of(context).textTheme.titleSmall,
       ),
     );
   }

@@ -164,6 +164,33 @@ void main() {
     expect(tester.widget<FilledButton>(find.byKey(const ValueKey('create-pdf'))).onPressed, isNull);
   });
 
+  testWidgets('ticks or unticks every photo at once', (tester) async {
+    await setUpBackend(tester);
+    await pumpPrint(tester);
+    bool? allBox() => tester.widget<CheckboxListTile>(find.byKey(const ValueKey('select-all'))).value;
+    bool ticked(int id) => tester.widget<CheckboxListTile>(find.byKey(ValueKey('print-frame-$id'))).value!;
+
+    expect(find.text('All photos (2 of 2)'), findsOneWidget);
+    expect(allBox(), isTrue);
+
+    // All ticked: unticks them all.
+    await tester.tap(find.byKey(const ValueKey('select-all')));
+    await tester.pump();
+    expect(find.text('All photos (0 of 2)'), findsOneWidget);
+    expect(allBox(), isFalse);
+    expect([ticked(1), ticked(2)], [false, false]);
+
+    // Some ticked: shows a dash, and ticks them all.
+    await tester.tap(find.text('Kitchen'));
+    await tester.pump();
+    expect(find.text('All photos (1 of 2)'), findsOneWidget);
+    expect(allBox(), isNull);
+    await tester.tap(find.byKey(const ValueKey('select-all')));
+    await tester.pump();
+    expect([ticked(1), ticked(2)], [true, true]);
+    expect(button(tester), 'Create PDF (2 pages)');
+  });
+
   testWidgets('creates the PDF of the ticked photos and shares it', (tester) async {
     await setUpBackend(tester);
     await pumpPrint(tester);
@@ -243,6 +270,7 @@ void main() {
 
     expect(find.text('Imprimée en 5 × 7 po'), findsOneWidget);
     expect(find.text('Couper au format du cadre'), findsOneWidget);
+    expect(find.text('Toutes les photos (2 sur 2)'), findsOneWidget);
     expect(text(tester, 'print-ppi-1'), '283 pixels par pouce : nette.');
     expect(button(tester), 'Créer le PDF (2 pages)');
   });

@@ -544,4 +544,9 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get printWholeFrameHint =>
       'Du blanc autour de la photo, pour que le tirage remplisse le cadre derrière le passe-partout, déjà centré.';
+
+  @override
+  String printSelectAll(int selected, int total) {
+    return 'Toutes les photos ($selected sur $total)';
+  }
 }

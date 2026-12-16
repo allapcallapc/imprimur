@@ -1009,6 +1009,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'White around the photo, so the print fills the frame behind its mat, already centred.'**
   String get printWholeFrameHint;
+
+  /// Print screen: the checkbox above the photo list that ticks or unticks them all, with how many are ticked.
+  ///
+  /// In en, this message translates to:
+  /// **'All photos ({selected} of {total})'**
+  String printSelectAll(int selected, int total);
 }
 
 class _AppLocalizationsDelegate

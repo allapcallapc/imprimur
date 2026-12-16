@@ -749,5 +749,17 @@
   "printWholeFrameHint": "White around the photo, so the print fills the frame behind its mat, already centred.",
   "@printWholeFrameHint": {
     "description": "Print screen: explains the \"Cut to the whole frame\" switch."
+  },
+  "printSelectAll": "All photos ({selected} of {total})",
+  "@printSelectAll": {
+    "description": "Print screen: the checkbox above the photo list that ticks or unticks them all, with how many are ticked.",
+    "placeholders": {
+      "selected": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
   }
 }
