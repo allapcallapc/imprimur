@@ -821,6 +821,20 @@ describe("photo history", () => {
     expect(again.photoAssignedAt).toBe(restored.photoAssignedAt);
   });
 
+  test("never reuses a deleted entry's id, so a cached photo can't show another", async () => {
+    const frame = await createFrame({ name: "Fresh ids" });
+    await putPhoto(frame.id, JPEG);
+    await api("DELETE", `/frames/${frame.id}/photo`);
+    const [deleted] = await history(`frameId=${frame.id}`);
+    expect((await api("DELETE", `/photo-history/${deleted.id}`)).status).toBe(204);
+
+    await putPhoto(frame.id, PNG);
+    await api("DELETE", `/frames/${frame.id}/photo`);
+    const [entry] = await history(`frameId=${frame.id}`);
+    expect(entry.id).toBeGreaterThan(deleted.id);
+    expect((await historyPhoto(deleted.id)).status).toBe(404);
+  });
+
   test("puts a photo back into a frame that has none", async () => {
     const frame = await createFrame({ name: "Empty again" });
     await putPhoto(frame.id, WEBP);

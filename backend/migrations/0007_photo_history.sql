@@ -10,7 +10,7 @@
 -- History starts with this migration: photos replaced before it were
 -- deleted. Deleting a frame deletes its history and the images with it.
 create table photo_history (
-  id integer primary key,
+  id integer primary key autoincrement,
   frame_id integer not null references frames (id) on delete cascade,
   photo_key text not null,
   photo_content_type text not null,
