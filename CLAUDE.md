@@ -124,7 +124,9 @@ wall to scale and let you drag frames into place
 (`lib/widgets/wall_canvas.dart`, snapping maths in
 `lib/models/wall_layout.dart`). Routes: `GET/POST /sets`,
 `PATCH/DELETE /sets/:id`, `GET/POST /frames`, `PATCH/DELETE /frames/:id`,
-`PUT/GET/DELETE /frames/:id/photo`.
+`PUT/GET/DELETE /frames/:id/photo`, `GET /photo-history`,
+`GET /photo-history/:id/photo`, `POST /photo-history/:id/restore`,
+`DELETE /photo-history/:id`.
 
 ### Photos: R2, behind the Worker
 
@@ -137,10 +139,11 @@ private; the app uploads (`PUT`, the raw image bytes with a
 like any other route, behind the passphrase. The type is sniffed from the
 bytes: JPEG, PNG or WebP. HEIC is refused with a clear message because most
 browsers and older Android can't show it (converting it on the phone is a
-possible later step). Every new photo gets a new key, and the old object
-is deleted in the background (`waitUntil`) once it's replaced, removed, or
-its frame is deleted, so an R2 hiccup never fails a request whose database
-change already happened. The API exposes only `photoAssignedAt`, which
+possible later step). Every new photo gets a new key; a replaced or
+removed photo moves into the frame's history (below) and keeps its object.
+Objects are deleted in the background (`waitUntil`) once nothing uses them
+any more - a history entry deleted, or the frame - so an R2 hiccup never
+fails a request whose database change already happened. The API exposes only `photoAssignedAt`, which
 changes with every photo: `FrameService.photo` caches downloads by it, in
 a least-recently-used cache capped at about 64 MB, and `FramePhoto`
 requests a photo once per photo, not on every rebuild (the wall rebuilds
@@ -215,7 +218,32 @@ and WebP losslessly, never shrunk; cropping is a clip. A black and white
 photo is decoded and embedded as a lossless greyscale image (not a PDF
 blend mode, which some printers and print shops ignore).
 
-Still to come: a history of which photo was in which frame.
+### Photo history: which photo was in which frame
+
+Replacing or removing a frame's photo moves it into `photo_history`
+(migration 0007, in the same `.batch()` as the frame's change): its R2
+key, type, crop, and when it was in the frame (`assigned_at`, its
+`photo_assigned_at` then, to `removed_at`). Kept forever, until deleted
+one by one or with the frame. History starts with that migration: photos
+replaced before it aren't in it. `GET /photo-history?frameId=` (or
+`?setId=`: every frame now in that set) lists them, most recently removed
+first; `GET /photo-history/:id/photo` downloads one; `POST
+/photo-history/:id/restore` puts one back with its crop (a new
+`photoAssignedAt`; the current photo moves into the history, and the
+entry stays as the record of its earlier time there, so one image can be
+in several entries); `DELETE /photo-history/:id` deletes an entry, and its
+object once no frame or other entry uses it. Unknown or deleted entries
+are 404 `history_not_found`.
+
+In the app, a frame's menu has **History** (`lib/screens/photo_history_screen.dart`):
+each past photo, cropped and grey as the frame shows it, with its dates,
+**Put back** and **Delete** (confirmed). The set screen's menu has **Wall
+on a date…**: pick a day, and the wall is drawn read-only with each
+frame's photo at the end of that day (`frameAt` in
+`lib/models/photo_history.dart`), frames where they hang now (moves aren't
+recorded), until **Back to today**. `FrameService.historyPhoto` caches past
+photos with the current ones; putting one back reuses its bytes. The MCP
+server has `list_photo_history` and `put_back_photo`.
 
 ## Languages: English and French
 

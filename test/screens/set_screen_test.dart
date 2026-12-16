@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
@@ -14,6 +15,7 @@ import 'package:imprimur/services/frame_service.dart';
 import '../support/fake_backend.dart';
 import '../support/fake_photo_picker.dart';
 import '../support/fake_secure_storage_platform.dart';
+import '../support/localized_app.dart';
 import '../support/photo_finders.dart';
 
 void main() {
@@ -36,7 +38,7 @@ void main() {
     FrameSet current(FrameSet set) =>
         backend.sets.where((s) => s['id'] == set.id).map(FrameSet.fromJson).firstOrNull ?? set;
     await tester.pumpWidget(
-      MaterialApp(
+      localizedApp(
         home: Builder(
           builder: (context) => Scaffold(
             body: TextButton(
@@ -379,6 +381,75 @@ void main() {
       expect({for (final f in screen.frames) f.frame.name: f.blackAndWhite}, {'Couple': true, 'Dog': false});
       expect(find.byKey(const ValueKey('print-frame-2')), findsOneWidget);
       expect(find.byKey(const ValueKey('print-frame-3')), findsOneWidget);
+    });
+  });
+
+  group('wall on a date', () {
+    /// Picks [day] in the date picker, typing it in.
+    Future<void> pickDay(WidgetTester tester, DateTime day) async {
+      await tester.tap(find.byTooltip('Show menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Wall on a date…'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.edit_outlined));
+      await tester.pumpAndSettle();
+      final typed = '${day.month.toString().padLeft(2, '0')}/${day.day.toString().padLeft(2, '0')}/${day.year}';
+      await tester.enterText(find.byType(TextField), typed);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('shows each frame\'s photo on that day, read-only, until back to today', (tester) async {
+      final now = DateTime.now();
+      final fiveDaysAgo = DateTime(now.year, now.month, now.day - 5);
+      String iso(DateTime t) => t.toUtc().toIso8601String();
+      final backend = backendWithFrames();
+      // Couple: a new photo yesterday, after the one it had then.
+      backend.frames[0]['photoAssignedAt'] = iso(now.subtract(const Duration(days: 1)));
+      backend.photos[2] = onePixelPng;
+      backend.addHistory(
+        2,
+        Uint8List.fromList([...onePixelPng]),
+        assignedAt: iso(now.subtract(const Duration(days: 30))),
+        removedAt: iso(now.subtract(const Duration(days: 1))),
+      );
+      // Dog: its photo since a month ago, still there.
+      backend.frames[1]['photoAssignedAt'] = iso(now.subtract(const Duration(days: 30)));
+      backend.photos[3] = onePixelPng;
+      // Elsewhere, in another set: not asked for.
+      await pumpSet(tester, backend);
+
+      await pickDay(tester, fiveDaysAgo);
+
+      expect(backend.requestsTo('GET', '/photo-history').single.url.query, 'setId=1');
+      expect(find.textContaining('The wall on '), findsOneWidget);
+      expect(backend.requestsTo('GET', '/photo-history/1000/photo'), hasLength(1));
+      expect(find.byKey(const ValueKey('photo-2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('photo-3')), findsOneWidget);
+      // Read-only: no adding, tapping a frame opens nothing.
+      expect(find.byType(FloatingActionButton), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('photo-3')));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit frame'), findsNothing);
+
+      await tester.tap(find.text('Back to today'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('The wall on '), findsNothing);
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+    });
+
+    testWidgets('a frame without a photo yet that day is drawn empty', (tester) async {
+      final now = DateTime.now();
+      final backend = backendWithFrames();
+      backend.frames[0]['photoAssignedAt'] = now.toUtc().toIso8601String();
+      backend.photos[2] = onePixelPng;
+      await pumpSet(tester, backend);
+      expect(find.byKey(const ValueKey('photo-2')), findsOneWidget);
+
+      await pickDay(tester, DateTime(now.year, now.month, now.day - 1));
+
+      expect(find.byKey(const ValueKey('photo-2')), findsNothing);
+      expect(find.text('Couple'), findsOneWidget);
     });
   });
 

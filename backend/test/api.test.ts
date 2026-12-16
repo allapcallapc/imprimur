@@ -742,3 +742,147 @@ describe("black and white", () => {
     expect((await api("POST", "/frames", { name: "Bad", widthMm: 100, heightMm: 100, blackAndWhite: 0 })).status).toBe(400);
   });
 });
+
+interface HistoryJson {
+  id: number;
+  frameId: number;
+  assignedAt: string;
+  removedAt: string;
+  photoCrop: { zoom: number; x: number; y: number } | null;
+}
+
+describe("photo history", () => {
+  const WEBP = new Uint8Array([...new TextEncoder().encode("RIFF"), 0, 0, 0, 0, ...new TextEncoder().encode("WEBPVP8 ")]);
+
+  async function history(query: string): Promise<HistoryJson[]> {
+    const res = await api("GET", `/photo-history?${query}`);
+    expect(res.status).toBe(200);
+    return json<HistoryJson[]>(res);
+  }
+
+  function historyPhoto(id: number): Promise<Response> {
+    return fetch(`${BASE_URL}/photo-history/${id}/photo`, { headers: { Authorization: `Bearer ${PASSPHRASE}` } });
+  }
+
+  async function bytes(res: Response): Promise<Uint8Array> {
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
+  test("a replaced or removed photo moves into the frame's history, with its crop", async () => {
+    const frame = await createFrame({ name: "Historic" });
+    expect(await history(`frameId=${frame.id}`)).toEqual([]);
+
+    const first = await json<FrameJson>(await putPhoto(frame.id, JPEG));
+    await api("PATCH", `/frames/${frame.id}`, {
+      photoCrop: { zoom: 2, x: -0.5, y: 0.25 },
+      photoAssignedAt: first.photoAssignedAt,
+    });
+    const second = await json<FrameJson>(await putPhoto(frame.id, PNG));
+    await api("DELETE", `/frames/${frame.id}/photo`);
+
+    const entries = await history(`frameId=${frame.id}`);
+    // Most recently removed first.
+    expect(entries.map((e) => e.assignedAt)).toEqual([second.photoAssignedAt, first.photoAssignedAt]);
+    expect(entries[1]).toMatchObject({ frameId: frame.id, photoCrop: { zoom: 2, x: -0.5, y: 0.25 } });
+    expect(entries[0].photoCrop).toBeNull();
+    // It was there until the next photo came.
+    expect(entries[1].removedAt >= entries[1].assignedAt).toBe(true);
+    expect(entries[0].assignedAt >= entries[1].removedAt).toBe(true);
+
+    const old = await historyPhoto(entries[1].id);
+    expect(old.status).toBe(200);
+    expect(old.headers.get("Content-Type")).toBe("image/jpeg");
+    expect(await bytes(old)).toEqual(JPEG);
+    expect(await bytes(await historyPhoto(entries[0].id))).toEqual(PNG);
+  });
+
+  test("puts a past photo back with its crop; the current one moves into the history", async () => {
+    const frame = await createFrame({ name: "Back again" });
+    const first = await json<FrameJson>(await putPhoto(frame.id, JPEG));
+    await api("PATCH", `/frames/${frame.id}`, { photoCrop: { zoom: 3, x: 1, y: -1 }, photoAssignedAt: first.photoAssignedAt });
+    const second = await json<FrameJson>(await putPhoto(frame.id, PNG));
+    const [entry] = await history(`frameId=${frame.id}`);
+
+    const res = await api("POST", `/photo-history/${entry.id}/restore`);
+    expect(res.status).toBe(200);
+    const restored = await json<FrameJson>(res);
+    expect(restored.photoCrop).toEqual({ zoom: 3, x: 1, y: -1 });
+    // A new photoAssignedAt: clients download it as a new photo.
+    expect(restored.photoAssignedAt! > second.photoAssignedAt!).toBe(true);
+    expect(await bytes(await getPhoto(frame.id))).toEqual(JPEG);
+
+    // Both past periods are in the history: the first photo's (kept) and
+    // the second's (just replaced).
+    const entries = await history(`frameId=${frame.id}`);
+    expect(entries.map((e) => e.assignedAt)).toEqual([second.photoAssignedAt, first.photoAssignedAt]);
+
+    // Putting back what the frame already shows changes nothing.
+    const again = await json<FrameJson>(await api("POST", `/photo-history/${entry.id}/restore`));
+    expect(again.photoAssignedAt).toBe(restored.photoAssignedAt);
+  });
+
+  test("puts a photo back into a frame that has none", async () => {
+    const frame = await createFrame({ name: "Empty again" });
+    await putPhoto(frame.id, WEBP);
+    await api("DELETE", `/frames/${frame.id}/photo`);
+    const [entry] = await history(`frameId=${frame.id}`);
+    const restored = await json<FrameJson>(await api("POST", `/photo-history/${entry.id}/restore`));
+    expect(restored.photoAssignedAt).not.toBeNull();
+    expect((await getPhoto(frame.id)).headers.get("Content-Type")).toBe("image/webp");
+    expect(await history(`frameId=${frame.id}`)).toHaveLength(1);
+  });
+
+  test("deletes a past photo; an image the frame or another entry still shows is kept", async () => {
+    const frame = await createFrame({ name: "Pruned" });
+    await putPhoto(frame.id, JPEG);
+    await putPhoto(frame.id, PNG);
+    const [jpeg] = await history(`frameId=${frame.id}`);
+    // The JPEG back in the frame, then replaced again: two entries, one image.
+    await api("POST", `/photo-history/${jpeg.id}/restore`);
+    await putPhoto(frame.id, WEBP);
+    const entries = await history(`frameId=${frame.id}`);
+    expect(entries).toHaveLength(3);
+    const again = entries[0];
+
+    expect((await api("DELETE", `/photo-history/${jpeg.id}`)).status).toBe(204);
+    expect(await json(await historyPhoto(jpeg.id))).toMatchObject({ code: "history_not_found" });
+    expect(await bytes(await historyPhoto(again.id))).toEqual(JPEG);
+    expect((await history(`frameId=${frame.id}`)).map((e) => e.id)).not.toContain(jpeg.id);
+
+    expect((await api("DELETE", `/photo-history/${jpeg.id}`)).status).toBe(404);
+    expect(await json(await api("POST", `/photo-history/${jpeg.id}/restore`))).toMatchObject({ code: "history_not_found" });
+  });
+
+  test("lists a set's history: its frames' past photos", async () => {
+    const set = await createSet("History wall");
+    const inSet = await createFrame({ name: "On the wall", setId: set.id });
+    const elsewhere = await createFrame({ name: "Elsewhere" });
+    for (const frame of [inSet, elsewhere]) {
+      await putPhoto(frame.id, JPEG);
+      await putPhoto(frame.id, PNG);
+    }
+    const entries = await history(`setId=${set.id}`);
+    expect(entries.map((e) => e.frameId)).toEqual([inSet.id]);
+    expect(await history(`setId=${(await createSet("Empty wall")).id}`)).toEqual([]);
+  });
+
+  test("checks what it's asked for", async () => {
+    expect((await api("GET", "/photo-history")).status).toBe(400);
+    expect((await api("GET", "/photo-history?frameId=1&setId=1")).status).toBe(400);
+    expect(await json(await api("GET", "/photo-history?frameId=999999"))).toMatchObject({ code: "frame_not_found" });
+    expect(await json(await api("GET", "/photo-history?setId=999999"))).toMatchObject({ code: "set_not_found" });
+    expect(await json(await api("GET", "/photo-history?frameId=abc"))).toMatchObject({ code: "frame_not_found" });
+    expect((await historyPhoto(999999)).status).toBe(404);
+    expect((await api("POST", "/photo-history/999999/restore")).status).toBe(404);
+    expect((await api("DELETE", "/photo-history/abc")).status).toBe(404);
+  });
+
+  test("deleting a frame deletes its history", async () => {
+    const frame = await createFrame({ name: "Forgotten" });
+    await putPhoto(frame.id, JPEG);
+    await putPhoto(frame.id, PNG);
+    const [entry] = await history(`frameId=${frame.id}`);
+    expect((await api("DELETE", `/frames/${frame.id}`)).status).toBe(204);
+    expect(await json(await historyPhoto(entry.id))).toMatchObject({ code: "history_not_found" });
+  });
+});

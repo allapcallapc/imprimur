@@ -30,6 +30,16 @@ export interface Frame {
   blackAndWhite?: boolean | null;
 }
 
+/** A photo a frame held before its current one (GET /photo-history). */
+export interface PhotoHistoryEntry {
+  id: number;
+  frameId: number;
+  /** When it was put in the frame, and taken out (ISO 8601, UTC). */
+  assignedAt: string;
+  removedAt: string;
+  photoCrop: { zoom: number; x: number; y: number } | null;
+}
+
 export interface FrameSet {
   id: number;
   name: string;
@@ -171,10 +181,25 @@ export class ImprimurClient {
     return this.request('DELETE', `/frames/${id}`, 'Could not delete the frame.');
   }
 
-  /** Takes the photo out of a frame; returns the frame. (Photos are
-   * assigned from the app, which uploads the image itself.) */
+  /** Takes the photo out of a frame, into its history; returns the frame.
+   * (Photos are assigned from the app, which uploads the image itself.) */
   removeFramePhoto(id: number): Promise<Frame> {
     return this.request('DELETE', `/frames/${id}/photo`, 'Could not remove the photo.');
+  }
+
+  // --- Photo history --------------------------------------------------------
+
+  /** The photos a frame, or every frame of a set, held before, most
+   * recently removed first. */
+  listPhotoHistory(filter: { frameId: number } | { setId: number }): Promise<PhotoHistoryEntry[]> {
+    const query = 'frameId' in filter ? `frameId=${filter.frameId}` : `setId=${filter.setId}`;
+    return this.request('GET', `/photo-history?${query}`, 'Could not load the photo history.');
+  }
+
+  /** Puts a past photo back in its frame (the current one moves into the
+   * history); returns the frame. */
+  putBackPhoto(historyId: number): Promise<Frame> {
+    return this.request('POST', `/photo-history/${historyId}/restore`, 'Could not put the photo back.');
   }
 
   // --- Sets -----------------------------------------------------------------

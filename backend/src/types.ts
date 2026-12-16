@@ -60,6 +60,32 @@ export interface PhotoCrop {
   y: number;
 }
 
+/** A photo a frame held before (see migrations/0007_photo_history.sql),
+ * as stored in D1. */
+export interface PhotoHistoryRow {
+  id: number;
+  frame_id: number;
+  photo_key: string;
+  photo_content_type: string;
+  assigned_at: string;
+  removed_at: string;
+  crop_zoom: number | null;
+  crop_x: number | null;
+  crop_y: number | null;
+}
+
+/** A photo a frame held before, as returned by the API: it was in frame
+ * `frameId` from `assignedAt` (its photoAssignedAt then) until `removedAt`
+ * (ISO 8601, UTC), cropped as `photoCrop` says. The image itself is at
+ * GET /photo-history/:id/photo. */
+export interface PhotoHistoryEntry {
+  id: number;
+  frameId: number;
+  assignedAt: string;
+  removedAt: string;
+  photoCrop: PhotoCrop | null;
+}
+
 /** A set of frames hung together on one wall. */
 export interface FrameSet {
   id: number;

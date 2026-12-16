@@ -311,7 +311,7 @@ abstract class AppLocalizations {
   /// Explains removing a photo.
   ///
   /// In en, this message translates to:
-  /// **'The photo is deleted from Imprimur. The copy in your gallery is kept.'**
+  /// **'The photo moves into the frame\'s history, where you can put it back. The copy in your gallery is kept.'**
   String get removePhotoMessage;
 
   /// Confirms removing a photo.
@@ -323,7 +323,7 @@ abstract class AppLocalizations {
   /// Explains deleting a frame.
   ///
   /// In en, this message translates to:
-  /// **'The frame is removed for good.'**
+  /// **'The frame and its photo history are removed for good.'**
   String get deleteFrameMessage;
 
   /// Above the frames that can be added to this set.
@@ -1015,6 +1015,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'All photos ({selected} of {total})'**
   String printSelectAll(int selected, int total);
+
+  /// Frame menu: opens the photos this frame held before.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get photoHistory;
+
+  /// History screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'History: {name}'**
+  String photoHistoryTitle(String name);
+
+  /// History screen: shown when the frame has no past photos.
+  ///
+  /// In en, this message translates to:
+  /// **'No past photos yet. When you replace or remove this frame\'s photo, it moves here.'**
+  String get photoHistoryEmpty;
+
+  /// History screen: when a past photo was in the frame (two dates).
+  ///
+  /// In en, this message translates to:
+  /// **'{from} – {to}'**
+  String photoHistoryPeriod(String from, String to);
+
+  /// History screen: button that puts a past photo back in its frame (its current photo moves into the history).
+  ///
+  /// In en, this message translates to:
+  /// **'Put back'**
+  String get putBackPhoto;
+
+  /// Snackbar after putting a past photo back in its frame.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo put back. The one it replaced is in the history.'**
+  String get photoPutBack;
+
+  /// Confirm dialog title: deleting a past photo from the history.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this photo for good?'**
+  String get deleteHistoryPhotoTitle;
+
+  /// Confirm dialog message: deleting a past photo from the history.
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s removed from the history and can\'t be put back. The copy in your gallery is kept.'**
+  String get deleteHistoryPhotoMessage;
+
+  /// Set screen menu: shows the wall with the photos it had on a chosen day.
+  ///
+  /// In en, this message translates to:
+  /// **'Wall on a date…'**
+  String get wallOnDate;
+
+  /// Set screen banner while showing the wall on a past day.
+  ///
+  /// In en, this message translates to:
+  /// **'The wall on {date}'**
+  String wallOnDateBanner(String date);
+
+  /// Set screen: explains the wall shown for a past day (frame moves aren't recorded).
+  ///
+  /// In en, this message translates to:
+  /// **'Each frame\'s photo at the end of that day, with the frames where they hang now.'**
+  String get wallOnDateHint;
+
+  /// Set screen: leaves the wall on a past day.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to today'**
+  String get backToToday;
+
+  /// Error: loading a frame's or set's photo history failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the photo history.'**
+  String get errorLoadHistory;
+
+  /// Error: putting a past photo back failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not put the photo back.'**
+  String get errorPutBackPhoto;
+
+  /// Error: deleting a past photo failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete the photo from the history.'**
+  String get errorDeleteHistoryPhoto;
+
+  /// Error: the past photo was deleted (e.g. from another device).
+  ///
+  /// In en, this message translates to:
+  /// **'This photo is no longer in the history.'**
+  String get errorHistoryNotFound;
 }
 
 class _AppLocalizationsDelegate

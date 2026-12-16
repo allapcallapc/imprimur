@@ -298,16 +298,68 @@ export function registerImprimurTools(server: McpServer, client: ImprimurClient)
 
   // --- Photos ---------------------------------------------------------------
   // Photos are assigned in the app (it uploads the image from the phone);
-  // here they can only be seen (photoAssignedAt) and taken out.
+  // here they can be seen (photoAssignedAt), taken out, and their history
+  // read and put back. Past photos are deleted for good only in the app.
 
   server.registerTool(
     'remove_frame_photo',
     {
       title: 'Remove frame photo',
-      description: 'Takes the photo out of a frame (the photo is deleted; the frame is kept). Returns the frame.',
+      description:
+        'Takes the photo out of a frame, into the frame\'s photo history (it can be put back with put_back_photo). ' +
+        'Returns the frame.',
       inputSchema: { frameId: id('frame') },
-      annotations: { destructiveHint: true },
     },
     async ({ frameId }) => run(async () => describeFrame(await client.removeFramePhoto(frameId))),
+  );
+
+  server.registerTool(
+    'list_photo_history',
+    {
+      title: 'List photo history',
+      description:
+        'Lists the photos a frame held before its current one (give frameId), or that the frames now in a set ' +
+        'held (give setId), most recently removed first: each with its id, its frame (id and name), when it was ' +
+        'put in the frame and taken out (assignedAt/removedAt, ISO 8601 UTC), and whether it was cropped. A ' +
+        'frame\'s current photo isn\'t listed: it\'s the frame\'s photoAssignedAt (see list_frames). Together ' +
+        'they say what was in each frame on a given date. History starts when the feature shipped (December ' +
+        '2026): photos replaced before that were not kept.',
+      inputSchema: {
+        frameId: id('frame').optional(),
+        setId: id('set').optional(),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ frameId, setId }) =>
+      run(async () => {
+        if ((frameId === undefined) === (setId === undefined)) {
+          throw new Error('Give either frameId or setId.');
+        }
+        const [entries, frames] = await Promise.all([
+          client.listPhotoHistory(frameId !== undefined ? { frameId } : { setId: setId! }),
+          client.listFrames(),
+        ]);
+        const names = new Map(frames.map((f) => [f.id, f.name]));
+        return entries.map((entry) => ({
+          id: entry.id,
+          frameId: entry.frameId,
+          frameName: names.get(entry.frameId) ?? null,
+          assignedAt: entry.assignedAt,
+          removedAt: entry.removedAt,
+          cropped: entry.photoCrop !== null,
+        }));
+      }),
+  );
+
+  server.registerTool(
+    'put_back_photo',
+    {
+      title: 'Put back photo',
+      description:
+        'Puts a past photo (an id from list_photo_history) back in its frame, cropped as it was. The frame\'s ' +
+        'current photo, if any, moves into the history, so nothing is lost. Returns the frame.',
+      inputSchema: { historyId: id('photo history entry') },
+    },
+    async ({ historyId }) => run(async () => describeFrame(await client.putBackPhoto(historyId))),
   );
 }

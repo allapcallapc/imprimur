@@ -1,7 +1,9 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { requirePassphrase } from "./auth";
-import type { Bindings, Frame, FrameRow, FrameSet, PhotoCrop, SetRow, Unit } from "./types";
+import type {
+  Bindings, Frame, FrameRow, FrameSet, PhotoCrop, PhotoHistoryEntry, PhotoHistoryRow, SetRow, Unit,
+} from "./types";
 
 const MAX_NAME_LENGTH = 100;
 // Largest frame side, and furthest a frame can sit from its set's top-left
@@ -23,6 +25,12 @@ const FRAME_COLUMNS =
   "photo_crop_zoom, photo_crop_x, photo_crop_y, black_and_white";
 
 const SET_COLUMNS = "id, name, black_and_white";
+
+const HISTORY_COLUMNS =
+  "id, frame_id, photo_key, photo_content_type, assigned_at, removed_at, crop_zoom, crop_x, crop_y";
+
+/** Now, as photo_assigned_at and the history's timestamps are written. */
+const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -222,6 +230,19 @@ function toFrame(row: FrameRow): Frame {
   };
 }
 
+function toHistoryEntry(row: PhotoHistoryRow): PhotoHistoryEntry {
+  return {
+    id: row.id,
+    frameId: row.frame_id,
+    assignedAt: row.assigned_at,
+    removedAt: row.removed_at,
+    photoCrop:
+      row.crop_zoom !== null && row.crop_x !== null && row.crop_y !== null
+        ? { zoom: row.crop_zoom, x: row.crop_x, y: row.crop_y }
+        : null,
+  };
+}
+
 function toSet(row: SetRow): FrameSet {
   return { id: row.id, name: row.name, blackAndWhite: row.black_and_white === 1 };
 }
@@ -279,6 +300,29 @@ function deletePhotoLater(
       console.error(`Could not delete photo object ${key}:`, error);
     }),
   );
+}
+
+/** The statement that moves frame [id]'s current photo, if it's still
+ * [key], into its history (with its crop, removed now) - batched with the
+ * one that replaces or removes it, under the same condition, so both apply
+ * or neither. With [entryId], only while that history entry still exists
+ * (see POST /photo-history/:id/restore). */
+function archivePhoto(
+  db: D1Database,
+  id: number,
+  key: string | null,
+  entryId?: number,
+): D1PreparedStatement {
+  const entryGuard = entryId === undefined ? "" : " and exists (select 1 from photo_history where id = ?)";
+  return db
+    .prepare(
+      `insert into photo_history (frame_id, photo_key, photo_content_type, assigned_at, removed_at,
+         crop_zoom, crop_x, crop_y)
+       select id, photo_key, coalesce(photo_content_type, 'application/octet-stream'),
+         photo_assigned_at, ${NOW}, photo_crop_zoom, photo_crop_x, photo_crop_y
+       from frames where id = ? and photo_key = ?${entryGuard}`,
+    )
+    .bind(...(entryId === undefined ? [id, key] : [id, key, entryId]));
 }
 
 async function findFrame(db: D1Database, id: number): Promise<FrameRow | null> {
@@ -536,26 +580,30 @@ app.patch("/frames/:id", async (c) => {
   return c.json(toFrame(row));
 });
 
-// Deleting a frame deletes its photo too.
+// Deleting a frame deletes its photo and its photo history too, images
+// included. One batch, so the history's images are deleted only along with
+// the frame. (A frame's images are only ever its own: a photo is put back
+// only into the frame it came from.)
 app.delete("/frames/:id", async (c) => {
   const id = parseId(c.req.param("id"));
   if (id === null) return c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
-  const deleted = await c.env.DB.prepare(
-    "delete from frames where id = ? returning photo_key",
-  )
-    .bind(id)
-    .first<{ photo_key: string | null }>();
-  if (!deleted) return c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
-  if (deleted.photo_key) deletePhotoLater(c, deleted.photo_key);
+  const db = c.env.DB;
+  const [history, frame] = await db.batch<{ photo_key: string | null }>([
+    db.prepare("delete from photo_history where frame_id = ? returning photo_key").bind(id),
+    db.prepare("delete from frames where id = ? returning photo_key").bind(id),
+  ]);
+  if (!frame.results.length) return c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
+  const keys = new Set([...history.results, ...frame.results].map((r) => r.photo_key));
+  for (const key of keys) if (key) deletePhotoLater(c, key);
   return c.body(null, 204);
 });
 
 // --- Photos -----------------------------------------------------------------
 
-// Assigns a photo to a frame, replacing the one it had. The body is the
-// image file itself (JPEG, PNG or WebP), not JSON, and must state its size
-// (Content-Length) so an oversized upload is refused before it's read.
-// Returns the updated frame.
+// Assigns a photo to a frame, replacing the one it had (which moves into
+// its history). The body is the image file itself (JPEG, PNG or WebP), not
+// JSON, and must state its size (Content-Length) so an oversized upload is
+// refused before it's read. Returns the updated frame.
 app.put("/frames/:id/photo", async (c) => {
   const db = c.env.DB;
   const id = parseId(c.req.param("id"));
@@ -585,20 +633,23 @@ app.put("/frames/:id/photo", async (c) => {
 
   const key = `frames/${id}/${crypto.randomUUID()}`;
   await c.env.PHOTOS.put(key, bytes, { httpMetadata: { contentType } });
-  // Only replaces the photo this request saw, so the object deleted below
-  // is never one another request just assigned.
+  // Only replaces the photo this request saw, so the photo moved into the
+  // history is never one another request just assigned.
   let row: FrameRow | null;
   try {
-    row = await db
-      .prepare(
-        `update frames set photo_key = ?, photo_content_type = ?,
-           photo_assigned_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
-           photo_crop_zoom = null, photo_crop_x = null, photo_crop_y = null
-         where id = ? and photo_key is ?
-         returning ${FRAME_COLUMNS}`,
-      )
-      .bind(key, contentType, id, current.photo_key)
-      .first<FrameRow>();
+    const [, updated] = await db.batch<FrameRow>([
+      archivePhoto(db, id, current.photo_key),
+      db
+        .prepare(
+          `update frames set photo_key = ?, photo_content_type = ?,
+             photo_assigned_at = ${NOW},
+             photo_crop_zoom = null, photo_crop_x = null, photo_crop_y = null
+           where id = ? and photo_key is ?
+           returning ${FRAME_COLUMNS}`,
+        )
+        .bind(key, contentType, id, current.photo_key),
+    ]);
+    row = updated.results[0] ?? null;
   } catch (error) {
     // Nothing points at the new object: don't leave it behind.
     deletePhotoLater(c, key);
@@ -612,7 +663,6 @@ app.put("/frames/:id/photo", async (c) => {
       ? photoChanged(c)
       : c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
   }
-  if (current.photo_key) deletePhotoLater(c, current.photo_key);
   return c.json(toFrame(row));
 });
 
@@ -658,7 +708,8 @@ app.get("/frames/:id/photo", async (c) => {
   });
 });
 
-// Takes the photo out of a frame. Returns the updated frame.
+// Takes the photo out of a frame, into its history. Returns the updated
+// frame.
 app.delete("/frames/:id/photo", async (c) => {
   const id = parseId(c.req.param("id"));
   if (id === null) return c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
@@ -666,23 +717,147 @@ app.delete("/frames/:id/photo", async (c) => {
   const current = await findFrame(db, id);
   if (!current) return c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
   if (!current.photo_key) return c.json(toFrame(current));
-  const row = await db
-    .prepare(
-      `update frames set photo_key = null, photo_content_type = null,
-         photo_assigned_at = null,
-         photo_crop_zoom = null, photo_crop_x = null, photo_crop_y = null
-       where id = ? and photo_key = ?
-       returning ${FRAME_COLUMNS}`,
-    )
-    .bind(id, current.photo_key)
-    .first<FrameRow>();
+  const [, updated] = await db.batch<FrameRow>([
+    archivePhoto(db, id, current.photo_key),
+    db
+      .prepare(
+        `update frames set photo_key = null, photo_content_type = null,
+           photo_assigned_at = null,
+           photo_crop_zoom = null, photo_crop_x = null, photo_crop_y = null
+         where id = ? and photo_key = ?
+         returning ${FRAME_COLUMNS}`,
+      )
+      .bind(id, current.photo_key),
+  ]);
+  const row = updated.results[0];
   if (!row) {
     return (await findFrame(db, id))
       ? photoChanged(c)
       : c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
   }
-  deletePhotoLater(c, current.photo_key);
   return c.json(toFrame(row));
+});
+
+// --- Photo history ----------------------------------------------------------
+
+function historyNotFound(c: { json: (body: unknown, status: 404) => Response }) {
+  return c.json({ error: "This photo is no longer in the history.", code: "history_not_found" }, 404);
+}
+
+async function findHistoryEntry(db: D1Database, id: number): Promise<PhotoHistoryRow | null> {
+  return db
+    .prepare(`select ${HISTORY_COLUMNS} from photo_history where id = ?`)
+    .bind(id)
+    .first<PhotoHistoryRow>();
+}
+
+// The photos a frame held before its current one (?frameId=), or every
+// frame of a set did (?setId=: the frames in it now) - most recently
+// removed first. A frame's current photo isn't in it: it's the frame's
+// photoAssignedAt.
+app.get("/photo-history", async (c) => {
+  const db = c.env.DB;
+  const frameParam = c.req.query("frameId");
+  const setParam = c.req.query("setId");
+  if ((frameParam === undefined) === (setParam === undefined)) {
+    throw new BadRequest("Give either frameId or setId.");
+  }
+  let query: D1PreparedStatement;
+  if (frameParam !== undefined) {
+    const frameId = parseId(frameParam);
+    if (frameId === null || !(await findFrame(db, frameId))) {
+      return c.json({ error: "Frame not found.", code: "frame_not_found" }, 404);
+    }
+    query = db
+      .prepare(`select ${HISTORY_COLUMNS} from photo_history where frame_id = ? order by removed_at desc, id desc`)
+      .bind(frameId);
+  } else {
+    const setId = parseId(setParam);
+    const set = setId === null ? null : await db.prepare("select 1 as found from sets where id = ?").bind(setId).first();
+    if (!set) return c.json({ error: "Set not found.", code: "set_not_found" }, 404);
+    const columns = HISTORY_COLUMNS.split(", ").map((column) => `h.${column}`).join(", ");
+    query = db
+      .prepare(
+        `select ${columns} from photo_history h join frames f on f.id = h.frame_id
+         where f.set_id = ? order by h.removed_at desc, h.id desc`,
+      )
+      .bind(setId);
+  }
+  const { results } = await query.all<PhotoHistoryRow>();
+  return c.json(results.map(toHistoryEntry));
+});
+
+// A past photo, as the image file it was uploaded as. It never changes.
+app.get("/photo-history/:id/photo", async (c) => {
+  const id = parseId(c.req.param("id"));
+  const entry = id === null ? null : await findHistoryEntry(c.env.DB, id);
+  if (!entry) return historyNotFound(c);
+  const object = await c.env.PHOTOS.get(entry.photo_key);
+  if (!object) return c.json({ error: "This photo is missing.", code: "photo_missing" }, 404);
+  return c.body(object.body, 200, {
+    "Content-Type": entry.photo_content_type,
+    "Content-Length": String(object.size),
+    "Cache-Control": "private, max-age=31536000, immutable",
+  });
+});
+
+// Puts a past photo back in its frame, with the crop it had: it becomes
+// the frame's photo again (a new photoAssignedAt), and the frame's current
+// photo, if any, moves into the history - nothing is lost. The entry stays,
+// recording when the photo was there before. Returns the updated frame.
+app.post("/photo-history/:id/restore", async (c) => {
+  const db = c.env.DB;
+  const id = parseId(c.req.param("id"));
+  const entry = id === null ? null : await findHistoryEntry(db, id);
+  if (!entry) return historyNotFound(c);
+  const frame = await findFrame(db, entry.frame_id);
+  if (!frame) return historyNotFound(c);
+  // Already the frame's photo (put back before): nothing to do.
+  if (frame.photo_key === entry.photo_key) return c.json(toFrame(frame));
+  // Only over the photo this request saw, and only while the entry (and so
+  // its image) still exists: see DELETE /photo-history/:id.
+  const [, updated] = await db.batch<FrameRow>([
+    archivePhoto(db, frame.id, frame.photo_key, entry.id),
+    db
+      .prepare(
+        `update frames set photo_key = ?, photo_content_type = ?,
+           photo_assigned_at = ${NOW},
+           photo_crop_zoom = ?, photo_crop_x = ?, photo_crop_y = ?
+         where id = ? and photo_key is ? and exists (select 1 from photo_history where id = ?)
+         returning ${FRAME_COLUMNS}`,
+      )
+      .bind(
+        entry.photo_key, entry.photo_content_type,
+        entry.crop_zoom, entry.crop_x, entry.crop_y,
+        frame.id, frame.photo_key, entry.id,
+      ),
+  ]);
+  const row = updated.results[0];
+  if (!row) return (await findHistoryEntry(db, entry.id)) ? photoChanged(c) : historyNotFound(c);
+  return c.json(toFrame(row));
+});
+
+// Deletes a past photo from the history for good: its image too, unless
+// the frame shows it again or another entry is the same photo (put back
+// and replaced again).
+app.delete("/photo-history/:id", async (c) => {
+  const db = c.env.DB;
+  const id = parseId(c.req.param("id"));
+  if (id === null) return historyNotFound(c);
+  const deleted = await db
+    .prepare("delete from photo_history where id = ? returning photo_key")
+    .bind(id)
+    .first<{ photo_key: string }>();
+  if (!deleted) return historyNotFound(c);
+  const stillUsed = await db
+    .prepare(
+      `select 1 as used from frames where photo_key = ?1
+       union all select 1 from photo_history where photo_key = ?1 limit 1`,
+    )
+    .bind(deleted.photo_key)
+    .first();
+  if (!stillUsed) deletePhotoLater(c, deleted.photo_key);
+  return c.body(null, 204);
 });
 
 export default app;

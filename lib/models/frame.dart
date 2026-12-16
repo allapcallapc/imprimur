@@ -266,6 +266,25 @@ class Frame {
         'blackAndWhite': blackAndWhite,
       };
 
+  /// This frame holding another photo: the one assigned at
+  /// [photoAssignedAt] (null: none), cropped as [photoCrop] says - e.g. a
+  /// past one from its history (PhotoHistoryEntry.inFrame).
+  Frame showing(String? photoAssignedAt, PhotoCrop? photoCrop) => Frame(
+        id: id,
+        name: name,
+        widthMm: widthMm,
+        heightMm: heightMm,
+        unit: unit,
+        setId: setId,
+        xMm: xMm,
+        yMm: yMm,
+        openingWidthMm: openingWidthMm,
+        openingHeightMm: openingHeightMm,
+        photoAssignedAt: photoAssignedAt,
+        photoCrop: photoCrop,
+        blackAndWhite: blackAndWhite,
+      );
+
   /// This frame moved to ([xMm], [yMm]) in its set.
   Frame movedTo(double xMm, double yMm) => Frame(
         id: id,

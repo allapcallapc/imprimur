@@ -173,7 +173,7 @@
       }
     }
   },
-  "removePhotoMessage": "The photo is deleted from Imprimur. The copy in your gallery is kept.",
+  "removePhotoMessage": "The photo moves into the frame's history, where you can put it back. The copy in your gallery is kept.",
   "@removePhotoMessage": {
     "description": "Explains removing a photo."
   },
@@ -181,7 +181,7 @@
   "@remove": {
     "description": "Confirms removing a photo."
   },
-  "deleteFrameMessage": "The frame is removed for good.",
+  "deleteFrameMessage": "The frame and its photo history are removed for good.",
   "@deleteFrameMessage": {
     "description": "Explains deleting a frame."
   },
@@ -761,5 +761,91 @@
         "type": "int"
       }
     }
+  },
+  "photoHistory": "History",
+  "@photoHistory": {
+    "description": "Frame menu: opens the photos this frame held before."
+  },
+  "photoHistoryTitle": "History: {name}",
+  "@photoHistoryTitle": {
+    "description": "History screen title.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Kitchen"
+      }
+    }
+  },
+  "photoHistoryEmpty": "No past photos yet. When you replace or remove this frame's photo, it moves here.",
+  "@photoHistoryEmpty": {
+    "description": "History screen: shown when the frame has no past photos."
+  },
+  "photoHistoryPeriod": "{from} – {to}",
+  "@photoHistoryPeriod": {
+    "description": "History screen: when a past photo was in the frame (two dates).",
+    "placeholders": {
+      "from": {
+        "type": "String",
+        "example": "Dec 15, 2026"
+      },
+      "to": {
+        "type": "String",
+        "example": "Jan 3, 2027"
+      }
+    }
+  },
+  "putBackPhoto": "Put back",
+  "@putBackPhoto": {
+    "description": "History screen: button that puts a past photo back in its frame (its current photo moves into the history)."
+  },
+  "photoPutBack": "Photo put back. The one it replaced is in the history.",
+  "@photoPutBack": {
+    "description": "Snackbar after putting a past photo back in its frame."
+  },
+  "deleteHistoryPhotoTitle": "Delete this photo for good?",
+  "@deleteHistoryPhotoTitle": {
+    "description": "Confirm dialog title: deleting a past photo from the history."
+  },
+  "deleteHistoryPhotoMessage": "It's removed from the history and can't be put back. The copy in your gallery is kept.",
+  "@deleteHistoryPhotoMessage": {
+    "description": "Confirm dialog message: deleting a past photo from the history."
+  },
+  "wallOnDate": "Wall on a date…",
+  "@wallOnDate": {
+    "description": "Set screen menu: shows the wall with the photos it had on a chosen day."
+  },
+  "wallOnDateBanner": "The wall on {date}",
+  "@wallOnDateBanner": {
+    "description": "Set screen banner while showing the wall on a past day.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "Dec 15, 2026"
+      }
+    }
+  },
+  "wallOnDateHint": "Each frame's photo at the end of that day, with the frames where they hang now.",
+  "@wallOnDateHint": {
+    "description": "Set screen: explains the wall shown for a past day (frame moves aren't recorded)."
+  },
+  "backToToday": "Back to today",
+  "@backToToday": {
+    "description": "Set screen: leaves the wall on a past day."
+  },
+  "errorLoadHistory": "Could not load the photo history.",
+  "@errorLoadHistory": {
+    "description": "Error: loading a frame's or set's photo history failed."
+  },
+  "errorPutBackPhoto": "Could not put the photo back.",
+  "@errorPutBackPhoto": {
+    "description": "Error: putting a past photo back failed."
+  },
+  "errorDeleteHistoryPhoto": "Could not delete the photo from the history.",
+  "@errorDeleteHistoryPhoto": {
+    "description": "Error: deleting a past photo failed."
+  },
+  "errorHistoryNotFound": "This photo is no longer in the history.",
+  "@errorHistoryNotFound": {
+    "description": "Error: the past photo was deleted (e.g. from another device)."
   }
 }

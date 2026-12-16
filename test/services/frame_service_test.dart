@@ -9,6 +9,7 @@ import 'package:imprimur/services/frame_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import '../support/fake_backend.dart';
 import '../support/fake_secure_storage_platform.dart';
 
 Map<String, dynamic> frameJson(int id, {int? setId, double? xMm, double? yMm}) => {
@@ -342,6 +343,86 @@ void main() {
       });
 
       expect((await service.removePhoto(1)).hasPhoto, isFalse);
+    });
+  });
+
+  group('photo history', () {
+    final first = Uint8List.fromList([1, 1, 1]);
+    final second = Uint8List.fromList([2, 2, 2]);
+
+    test('photoHistory GETs a frame\'s or a set\'s past photos', () async {
+      final service = serviceAnswering(
+        200,
+        [
+          {
+            'id': 7,
+            'frameId': 1,
+            'assignedAt': '2026-12-01T10:00:00.000Z',
+            'removedAt': '2026-12-05T10:00:00.000Z',
+            'photoCrop': {'zoom': 2, 'x': 0.5, 'y': -1},
+          },
+        ],
+        (request) {
+          expect(request.method, 'GET');
+          expect(request.url.toString(), 'https://example.com/photo-history?setId=3');
+        },
+      );
+
+      final entry = (await service.photoHistory(setId: 3)).single;
+      expect(entry.id, 7);
+      expect(entry.frameId, 1);
+      expect(entry.removedAt, '2026-12-05T10:00:00.000Z');
+      expect(entry.photoCrop, const PhotoCrop(zoom: 2, x: 0.5, y: -1));
+    });
+
+    test('a replaced photo is in the history, downloaded once, labelled as it was then', () async {
+      final backend = FakeBackend(frames: [frameJson(1)]);
+      final service = FrameService(connection: connection, httpClient: backend.client);
+      final was = await service.setPhoto(1, first);
+      await service.setPhoto(1, second);
+
+      final entry = (await service.photoHistory(frameId: 1)).single;
+      expect(entry.assignedAt, was.photoAssignedAt);
+      final photo = await service.historyPhoto(entry);
+      expect(photo.bytes, first);
+      expect(photo.assignedAt, was.photoAssignedAt);
+      await service.historyPhoto(entry);
+      expect(backend.requestsTo('GET', '/photo-history/${entry.id}/photo'), hasLength(1));
+    });
+
+    test('putBackPhoto restores it without downloading it again as the frame\'s photo', () async {
+      final backend = FakeBackend(frames: [frameJson(1)]);
+      final service = FrameService(connection: connection, httpClient: backend.client);
+      await service.cropPhoto(await service.setPhoto(1, first), const PhotoCrop(zoom: 2, x: 0, y: 0));
+      await service.setPhoto(1, second);
+      final entry = (await service.photoHistory(frameId: 1)).single;
+      await service.historyPhoto(entry);
+
+      final frame = await service.putBackPhoto(entry);
+
+      expect(frame.photoCrop, const PhotoCrop(zoom: 2, x: 0, y: 0));
+      expect((await service.photo(frame)).bytes, first);
+      expect(backend.requestsTo('GET', '/frames/1/photo'), isEmpty);
+      // The photo it replaced is now in the history too.
+      expect(await service.photoHistory(frameId: 1), hasLength(2));
+    });
+
+    test('deleteHistoryPhoto DELETEs it; a deleted one is history_not_found', () async {
+      final backend = FakeBackend(frames: [frameJson(1)]);
+      final service = FrameService(connection: connection, httpClient: backend.client);
+      await service.setPhoto(1, first);
+      await service.removePhoto(1);
+      final entry = (await service.photoHistory(frameId: 1)).single;
+
+      await service.deleteHistoryPhoto(entry);
+
+      expect(await service.photoHistory(frameId: 1), isEmpty);
+      expect(
+        service.putBackPhoto(entry),
+        throwsA(isA<FrameServiceException>()
+            .having((e) => e.code, 'code', 'history_not_found')
+            .having((e) => e.request, 'request', FrameRequest.putBackPhoto)),
+      );
     });
   });
 

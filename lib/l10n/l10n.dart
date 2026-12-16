@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
+import 'package:intl/intl.dart';
 
 import '../models/frame.dart';
 import '../models/print_layout.dart';
@@ -60,6 +61,19 @@ extension AppLocalizationsHelpers on AppLocalizations {
       frameSize(lengthNumber(unit, widthMm), lengthNumber(unit, heightMm), unitLabel(unit));
 
   /// What to tell the user about [error], thrown by a service.
+  /// [moment] (a backend ISO 8601 timestamp, or a local day) as a date in
+  /// this language, with the year: "Dec 15, 2026", "15 déc. 2026".
+  String date(Object moment) {
+    final day = moment is DateTime ? moment : DateTime.parse(moment as String).toLocal();
+    try {
+      return DateFormat.yMMMd(localeName).format(day);
+    } on Exception {
+      // No date names loaded for this language (the app's localization
+      // delegates load them): a widget pumped on its own in a test.
+      return DateFormat.yMMMd('en_US').format(day);
+    }
+  }
+
   String describeError(Object error) => switch (error) {
         FrameServiceException e => _backendError(e),
         UpdateCheckException e => _updateCheckError(e),
@@ -82,6 +96,7 @@ extension AppLocalizationsHelpers on AppLocalizations {
       'photo_too_large' => errorPhotoTooLarge(FrameService.maxPhotoBytes ~/ (1024 * 1024)),
       'photo_changed' => errorPhotoChanged,
       'photo_missing' => errorPhotoMissing,
+      'history_not_found' => errorHistoryNotFound,
       _ => null,
     };
     if (known != null) return known;
@@ -99,6 +114,9 @@ extension AppLocalizationsHelpers on AppLocalizations {
       FrameRequest.removePhoto => errorRemovePhoto,
       FrameRequest.loadPhoto => errorLoadPhoto,
       FrameRequest.saveCrop => errorSaveCrop,
+      FrameRequest.loadHistory => errorLoadHistory,
+      FrameRequest.putBackPhoto => errorPutBackPhoto,
+      FrameRequest.deleteHistoryPhoto => errorDeleteHistoryPhoto,
       FrameRequest.loadSets => errorLoadSets,
       FrameRequest.addSet => errorAddSet,
       FrameRequest.renameSet => errorRenameSet,
