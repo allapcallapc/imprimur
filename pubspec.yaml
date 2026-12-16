@@ -25,6 +25,14 @@ dependencies:
   # lib/services/update_service.dart.
   path_provider: ^2.1.1
   image_picker: ^1.2.4
+  # The printable PDF (lib/services/print_sheet.dart): pdf draws it,
+  # image + archive turn black and white photos grey without loss, printing
+  # shares it (lib/services/pdf_sharer.dart).
+  archive: ^4.7.1
+  image: ^4.13.1
+  pdf: ^3.13.1
+  printing: ^5.15.1
+  vector_math: ^2.4.4
 
 dev_dependencies:
   flutter_test:

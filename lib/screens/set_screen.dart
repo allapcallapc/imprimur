@@ -8,10 +8,13 @@ import '../services/photo_picker.dart';
 import '../widgets/name_dialog.dart';
 import '../widgets/wall_canvas.dart';
 import 'frame_actions.dart';
+import 'print_screen.dart';
 
 /// One set, drawn to scale like it hangs on the wall, with each frame's
 /// photo. Drag a frame to move it (saved on release), tap it to give it a
-/// photo or edit it, + to add a new or existing frame. The menu renames or deletes the set.
+/// photo or edit it, + to add a new or existing frame. The menu prints the
+/// set's photos, renames the set, makes its photos black and white, or
+/// deletes it.
 class SetScreen extends StatefulWidget {
   const SetScreen({
     super.key,
@@ -100,6 +103,17 @@ class _SetScreenState extends State<SetScreen> {
       });
     }
   }
+
+  /// The set's photos at their exact size, as a PDF (the print screen).
+  Future<void> _print() => showPrintScreen(
+        context,
+        _service,
+        title: _set.name,
+        frames: [
+          for (final frame in _inSet)
+            PrintableFrame(frame, blackAndWhite: frame.showsBlackAndWhite(setDefault: _set.blackAndWhite)),
+        ],
+      );
 
   Future<void> _openFrame(Frame frame) async {
     if (await showFrameActions(context, _service, widget.photoPicker, _sets, frame)) {
@@ -222,11 +236,13 @@ class _SetScreenState extends State<SetScreen> {
         actions: [
           PopupMenuButton<String>(
             onSelected: (value) {
+              if (value == 'print') _print();
               if (value == 'rename') _rename();
               if (value == 'black-and-white') _toggleBlackAndWhite();
               if (value == 'delete') _delete();
             },
             itemBuilder: (context) => [
+              PopupMenuItem(value: 'print', enabled: !_loading && _error == null, child: Text(l10n.printPhotos)),
               PopupMenuItem(value: 'rename', child: Text(l10n.renameSet)),
               CheckedPopupMenuItem(
                 value: 'black-and-white',

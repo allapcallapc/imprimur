@@ -33,7 +33,8 @@ export interface Frame {
   yMm: number | null;
   /** The photo opening - the window the photo shows through, inside the
    * mat if there is one, centred in the frame - or both null when it's not
-   * known yet. At most the frame's outer size. */
+   * known yet. At most the frame's size (its nominal size - the print it
+   * takes behind the glass, not the outside of its moulding). */
   openingWidthMm: number | null;
   openingHeightMm: number | null;
   /** When the frame's current photo was assigned (ISO 8601, UTC), or null

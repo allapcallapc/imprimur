@@ -380,10 +380,10 @@ abstract class AppLocalizations {
   /// **'Enter a name'**
   String get enterName;
 
-  /// Above the unit choice and size fields.
+  /// Above the unit choice and size fields. A frame's size is its nominal size - the print it takes behind the glass, as sold ("an 8 × 10 frame") - not the outside of its moulding; a print cut to the whole frame is this size.
   ///
   /// In en, this message translates to:
-  /// **'Outer size of the frame'**
+  /// **'Frame size (the print it takes, e.g. 8 × 10)'**
   String get outerSize;
 
   /// Unit choice.
@@ -901,6 +901,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The frame changed meanwhile. Try again.'**
   String get errorFrameChanged;
+
+  /// Set screen menu and print screen title: make a PDF of the photos at their real size.
+  ///
+  /// In en, this message translates to:
+  /// **'Print photos'**
+  String get printPhotos;
+
+  /// Frame menu: make a PDF of this frame's photo at its real size.
+  ///
+  /// In en, this message translates to:
+  /// **'Print photo'**
+  String get printPhoto;
+
+  /// Print screen: label of the paper size choice.
+  ///
+  /// In en, this message translates to:
+  /// **'Paper'**
+  String get printPaper;
+
+  /// Print screen: US Letter paper (8.5 × 11 in).
+  ///
+  /// In en, this message translates to:
+  /// **'Letter'**
+  String get paperLetter;
+
+  /// Print screen: A4 paper.
+  ///
+  /// In en, this message translates to:
+  /// **'A4'**
+  String get paperA4;
+
+  /// Print screen: each photo on a page of its own, just large enough (for a print shop).
+  ///
+  /// In en, this message translates to:
+  /// **'Page per photo'**
+  String get paperPerPhoto;
+
+  /// Print screen: how to print the PDF so sizes are exact, and how to check them.
+  ///
+  /// In en, this message translates to:
+  /// **'Print at 100% (\"Actual size\"), not \"Fit to page\". Before cutting, measure a photo between its cut marks: it should match the size under it. Each photo is 3 mm (⅛ in) larger than its opening on every side, so no white edge shows.'**
+  String get printHint;
+
+  /// Print screen: the size a photo is printed and cut to (its opening plus a little extra).
+  ///
+  /// In en, this message translates to:
+  /// **'Printed {size}'**
+  String printCutSize(String size);
+
+  /// Print screen: the photo has enough pixels for its print size.
+  ///
+  /// In en, this message translates to:
+  /// **'{ppi} pixels per inch: sharp.'**
+  String printPpiGood(int ppi);
+
+  /// Print screen: warning that the photo has too few pixels for its print size.
+  ///
+  /// In en, this message translates to:
+  /// **'Only {ppi} pixels per inch: it may look blurry.'**
+  String printPpiLow(int ppi);
+
+  /// Print screen: the photo doesn't fit the chosen paper, either way round.
+  ///
+  /// In en, this message translates to:
+  /// **'Too large for {paper}: printed on a page of its own.'**
+  String printOversized(String paper);
+
+  /// Print screen: none of the frames has a photo.
+  ///
+  /// In en, this message translates to:
+  /// **'No photos to print yet. Choose a photo for a frame first.'**
+  String get printNoPhotos;
+
+  /// Print screen button: builds the PDF and opens the share sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Create PDF ({pages, plural, =1{1 page} other{{pages} pages}})'**
+  String createPdf(int pages);
+
+  /// Print screen: shown while the PDF is built.
+  ///
+  /// In en, this message translates to:
+  /// **'Creating the PDF…'**
+  String get creatingPdf;
+
+  /// Print screen: building or sharing the PDF failed for another reason than the network or the backend.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t create the PDF.'**
+  String get pdfFailed;
+
+  /// The label printed under each photo in the PDF: the frame's name and the photo's printed size (to check with a ruler).
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · {size}'**
+  String printLabel(String name, String size);
+
+  /// Print screen switch: cut each print to its frame's full size, with white around the photo, instead of to the photo alone.
+  ///
+  /// In en, this message translates to:
+  /// **'Cut to the whole frame'**
+  String get printWholeFrame;
+
+  /// Print screen: explains the "Cut to the whole frame" switch.
+  ///
+  /// In en, this message translates to:
+  /// **'White around the photo, so the print fills the frame behind its mat, already centred.'**
+  String get printWholeFrameHint;
+
+  /// Print screen: the checkbox above the photo list that ticks or unticks them all, with how many are ticked.
+  ///
+  /// In en, this message translates to:
+  /// **'All photos ({selected} of {total})'**
+  String printSelectAll(int selected, int total);
 }
 
 class _AppLocalizationsDelegate

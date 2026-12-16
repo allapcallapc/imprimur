@@ -173,7 +173,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get enterName => 'Enter a name';
 
   @override
-  String get outerSize => 'Outer size of the frame';
+  String get outerSize => 'Frame size (the print it takes, e.g. 8 × 10)';
 
   @override
   String get inches => 'Inches';
@@ -467,4 +467,84 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorFrameChanged => 'The frame changed meanwhile. Try again.';
+
+  @override
+  String get printPhotos => 'Print photos';
+
+  @override
+  String get printPhoto => 'Print photo';
+
+  @override
+  String get printPaper => 'Paper';
+
+  @override
+  String get paperLetter => 'Letter';
+
+  @override
+  String get paperA4 => 'A4';
+
+  @override
+  String get paperPerPhoto => 'Page per photo';
+
+  @override
+  String get printHint =>
+      'Print at 100% (\"Actual size\"), not \"Fit to page\". Before cutting, measure a photo between its cut marks: it should match the size under it. Each photo is 3 mm (⅛ in) larger than its opening on every side, so no white edge shows.';
+
+  @override
+  String printCutSize(String size) {
+    return 'Printed $size';
+  }
+
+  @override
+  String printPpiGood(int ppi) {
+    return '$ppi pixels per inch: sharp.';
+  }
+
+  @override
+  String printPpiLow(int ppi) {
+    return 'Only $ppi pixels per inch: it may look blurry.';
+  }
+
+  @override
+  String printOversized(String paper) {
+    return 'Too large for $paper: printed on a page of its own.';
+  }
+
+  @override
+  String get printNoPhotos =>
+      'No photos to print yet. Choose a photo for a frame first.';
+
+  @override
+  String createPdf(int pages) {
+    String _temp0 = intl.Intl.pluralLogic(
+      pages,
+      locale: localeName,
+      other: '$pages pages',
+      one: '1 page',
+    );
+    return 'Create PDF ($_temp0)';
+  }
+
+  @override
+  String get creatingPdf => 'Creating the PDF…';
+
+  @override
+  String get pdfFailed => 'Couldn\'t create the PDF.';
+
+  @override
+  String printLabel(String name, String size) {
+    return '$name · $size';
+  }
+
+  @override
+  String get printWholeFrame => 'Cut to the whole frame';
+
+  @override
+  String get printWholeFrameHint =>
+      'White around the photo, so the print fills the frame behind its mat, already centred.';
+
+  @override
+  String printSelectAll(int selected, int total) {
+    return 'All photos ($selected of $total)';
+  }
 }

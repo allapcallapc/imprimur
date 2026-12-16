@@ -175,7 +175,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get enterName => 'Entrez un nom';
 
   @override
-  String get outerSize => 'Taille extérieure du cadre';
+  String get outerSize =>
+      'Format du cadre (le tirage qu\'il reçoit, ex. 8 × 10)';
 
   @override
   String get inches => 'Pouces';
@@ -469,4 +470,84 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get errorFrameChanged => 'Le cadre a changé entre-temps. Réessayez.';
+
+  @override
+  String get printPhotos => 'Imprimer les photos';
+
+  @override
+  String get printPhoto => 'Imprimer la photo';
+
+  @override
+  String get printPaper => 'Papier';
+
+  @override
+  String get paperLetter => 'Lettre';
+
+  @override
+  String get paperA4 => 'A4';
+
+  @override
+  String get paperPerPhoto => 'Page par photo';
+
+  @override
+  String get printHint =>
+      'Imprimez à 100 % (« Taille réelle »), pas « Ajuster à la page ». Avant de couper, mesurez une photo entre ses traits de coupe : elle doit faire la taille indiquée dessous. Chaque photo dépasse son ouverture de 3 mm (⅛ po) de chaque côté, pour qu\'aucun bord blanc ne paraisse.';
+
+  @override
+  String printCutSize(String size) {
+    return 'Imprimée en $size';
+  }
+
+  @override
+  String printPpiGood(int ppi) {
+    return '$ppi pixels par pouce : nette.';
+  }
+
+  @override
+  String printPpiLow(int ppi) {
+    return 'Seulement $ppi pixels par pouce : elle risque d\'être floue.';
+  }
+
+  @override
+  String printOversized(String paper) {
+    return 'Trop grande pour du $paper : imprimée sur une page à part.';
+  }
+
+  @override
+  String get printNoPhotos =>
+      'Aucune photo à imprimer pour l\'instant. Choisissez d\'abord une photo pour un cadre.';
+
+  @override
+  String createPdf(int pages) {
+    String _temp0 = intl.Intl.pluralLogic(
+      pages,
+      locale: localeName,
+      other: '$pages pages',
+      one: '1 page',
+    );
+    return 'Créer le PDF ($_temp0)';
+  }
+
+  @override
+  String get creatingPdf => 'Création du PDF…';
+
+  @override
+  String get pdfFailed => 'Impossible de créer le PDF.';
+
+  @override
+  String printLabel(String name, String size) {
+    return '$name · $size';
+  }
+
+  @override
+  String get printWholeFrame => 'Couper au format du cadre';
+
+  @override
+  String get printWholeFrameHint =>
+      'Du blanc autour de la photo, pour que le tirage remplisse le cadre derrière le passe-partout, déjà centré.';
+
+  @override
+  String printSelectAll(int selected, int total) {
+    return 'Toutes les photos ($selected sur $total)';
+  }
 }

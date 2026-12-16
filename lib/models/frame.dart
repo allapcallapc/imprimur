@@ -138,6 +138,10 @@ class PhotoCrop {
 /// 0.005 in (0.127 mm) off. The backend allows the same.
 const openingToleranceMm = 0.2;
 
+/// How much a print reaches past the photo opening on each side, under the
+/// mat (see [Frame.printSizeMm]).
+const printBleedMm = 3.0;
+
 /// One picture frame on the user's wall: its outer size, and - when it's
 /// hung in a [FrameSet] - where it sits in that set (millimetres from the
 /// set's top-left corner). It may have a photo opening (see
@@ -208,6 +212,25 @@ class Frame {
   /// the whole frame.
   Size get photoSizeMm =>
       hasOpening ? Size(openingWidthMm!, openingHeightMm!) : Size(widthMm, heightMm);
+
+  /// The size a print of the photo is cut to, in millimetres: the opening
+  /// and [printBleedMm] more on each side, hidden behind the mat, so a cut
+  /// a little off never leaves a gap; without a known opening, the whole
+  /// frame.
+  Size get printSizeMm {
+    final visible = photoSizeMm;
+    return Size(visible.width + 2 * printBleed, visible.height + 2 * printBleed);
+  }
+
+  /// Whether the photo opening is smaller than the frame (a mat around it),
+  /// beyond [openingToleranceMm].
+  bool get hasMat =>
+      hasOpening &&
+      (widthMm - openingWidthMm! > openingToleranceMm || heightMm - openingHeightMm! > openingToleranceMm);
+
+  /// How far a print reaches past what shows, on each side: [printBleedMm]
+  /// behind a mat, none without a known opening.
+  double get printBleed => hasOpening ? printBleedMm : 0;
 
   factory Frame.fromJson(Map<String, dynamic> json) => Frame(
         id: (json['id'] as num).toInt(),

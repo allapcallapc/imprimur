@@ -107,13 +107,17 @@ together.
 
 ## Current state: frames and sets
 
-Frames have a name and an outer size, and can belong to a **set** (a group
+Frames have a name and a size, and can belong to a **set** (a group
 of frames hung together on one wall). Sizes and positions are stored in
 millimetres; each frame remembers the unit its size was typed in (`in` or
-`cm`) only for display. A frame can also have a **photo opening** (migration
+`cm`) only for display. A frame's size is its *nominal* size - the print it
+takes behind the glass, as sold ("an 8 × 10 frame") - not the outside of its
+moulding: a print cut to the whole frame is that size. (The code still
+calls it the "outer" size, e.g. `outerSizeOf`: outer as opposed to the
+opening.) A frame can also have a **photo opening** (migration
 0004): the window the photo shows through, inside the mat if there is one,
 centred in the frame - the area a print has to cover. It's optional (both
-sides or neither, at most the outer size; `opening_too_large` otherwise),
+sides or neither, at most the frame's size; `opening_too_large` otherwise),
 and the wall draws a mat around it with the photo only inside it. A frame in a set has a position (its top-left
 corner, from the set's top-left corner) so the set screen can draw the
 wall to scale and let you drag frames into place
@@ -172,14 +176,46 @@ switched from the set screen's menu, and a frame can override it
 (`blackAndWhite` true or false, or null to follow its set; colour for a
 frame in no set), from the frame dialog's **Photo** choice.
 `Frame.showsBlackAndWhite(setDefault:)` combines them, and `FramePhoto`
-draws the photo through a greyscale `ColorFilter` (Rec. 709 luma) - on the
-wall, the home screen, the frame menu and the crop screen. The stored photo
-is never changed, so going back to colour loses nothing; printing will
-convert it the same way. `PATCH /sets/:id` now takes `name` and/or
+draws the photo through a greyscale `ColorFilter` (0.30 red, 0.59 green,
+0.11 blue, the same weights printing uses, so screen and print agree) - on the wall, the home screen, the frame menu, the crop screen and
+the print screen. The stored photo is never changed, so going back to
+colour loses nothing. `PATCH /sets/:id` now takes `name` and/or
 `blackAndWhite`; the MCP server gained `update_set` (`rename_set` stays).
 
-Still to come: an exact-size printable PDF, and a history of which photo
-was in which frame.
+### Printing: an exact-size PDF
+
+The set screen's menu (**Print photos**) and a frame's menu (**Print
+photo**) open the print screen (`lib/screens/print_screen.dart`): tick the
+photos, choose Letter (the default), A4 or a page per photo (for a print
+shop), and **Create PDF** builds it in the background (`compute`) and hands
+it to the share sheet (`PdfSharer`, `printing`'s `sharePdf`; a download on
+the web). Each photo shows its printed size and pixels per inch (a warning
+under 150), and one too large for the paper either way round is flagged:
+it gets a page of its own. Everything happens on the device - no new route.
+
+Each photo is printed at its opening plus 3 mm on every side
+(`Frame.printSizeMm`, `printBleedMm`), so a slightly off cut never shows a
+white edge (a frame without an opening: the whole frame, no extra). The
+opening shows exactly what the crop screen showed, with the photo reaching
+on into the extra (`photoRectOnPrint`: only where the photo has nothing
+more past an edge is it enlarged or slid, by at most the 3 mm). For a
+frame with a mat, **Cut to the whole frame** (on by default) cuts the print
+to the frame's size instead, the photo centred where the opening is and
+white around it, so it fills the frame like its paper insert, already
+centred (`PrintCut` in `lib/models/print_layout.dart`); its cut line and
+label are then printed on it, in the white hidden by the mat, which takes
+less paper (a whole 8 × 10 fits on Letter). It's grey when it shows grey,
+with cut marks at its corners and "name · printed size" under it to check
+with a ruler; the screen says to print at 100% ("Actual
+size"). `lib/models/print_layout.dart` packs the photos in rows, the
+largest first, each turned whichever way keeps the row lowest; and
+`lib/services/print_sheet.dart` draws the PDF with the `pdf` package: a
+JPEG is embedded byte for byte (once, however many frames show it), PNG
+and WebP losslessly, never shrunk; cropping is a clip. A black and white
+photo is decoded and embedded as a lossless greyscale image (not a PDF
+blend mode, which some printers and print shops ignore).
+
+Still to come: a history of which photo was in which frame.
 
 ## Languages: English and French
 

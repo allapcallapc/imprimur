@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/frame.dart';
+import '../models/print_layout.dart';
 import '../services/frame_service.dart';
 import '../services/update_service.dart';
 import 'app_localizations.dart';
@@ -41,10 +42,17 @@ extension AppLocalizationsHelpers on AppLocalizations {
   /// [frame]'s outer size alone, e.g. "8 × 10 in" (the wall's labels).
   String outerSizeOf(Frame frame) => _size(frame.unit, frame.widthMm, frame.heightMm);
 
-  /// The size [frame]'s photo is printed at: its opening, else the whole
-  /// frame, e.g. "7.5 × 9.5 in".
+  /// The size of [frame]'s photo that shows: its opening, else the whole
+  /// frame, e.g. "7.5 × 9.5 in" (printed a little larger: [printSizeOf]).
   String photoSizeOf(Frame frame) {
     final size = frame.photoSizeMm;
+    return _size(frame.unit, size.width, size.height);
+  }
+
+  /// The size [frame]'s print is cut to (PrintCut.of), e.g. "4.24 × 6.24
+  /// in" for the photo and its bleed, "5 × 7 in" for the [wholeFrame].
+  String printSizeOf(Frame frame, {bool wholeFrame = false}) {
+    final size = PrintCut.of(frame, wholeFrame: wholeFrame).sizeMm;
     return _size(frame.unit, size.width, size.height);
   }
 
