@@ -86,21 +86,37 @@ List<WallEvent> wallEvents(List<Frame> frames, List<PhotoHistoryEntry> history) 
         (moment: e.assignedAt, frameId: e.frameId, added: true),
         (moment: e.removedAt, frameId: e.frameId, added: false),
       ],
-  ]..sort((a, b) => a.moment.compareTo(b.moment));
+  ]..sort((a, b) {
+      final byTime = a.moment.compareTo(b.moment);
+      if (byTime != 0) return byTime;
+      // At the same moment, the photo replaced leaves before the new one
+      // comes (the backend archives it first).
+      return a.added == b.added ? 0 : (a.added ? 1 : -1);
+    });
 
   final events = <WallEvent>[];
   DateTime? start;
   var group = <({String moment, int frameId, bool added})>[];
   void close() {
     if (group.isEmpty) return;
-    final added = {for (final c in group) if (c.added) c.frameId};
-    final removed = {for (final c in group) if (!c.added) c.frameId};
-    events.add(WallEvent(group.last.moment, {
-      for (final id in {...added, ...removed})
-        id: added.contains(id)
-            ? (removed.contains(id) ? PhotoChange.replaced : PhotoChange.added)
-            : PhotoChange.removed,
-    }));
+    // Each frame's change, from whether it had a photo before the group
+    // (its first change removes one) and after it (its last adds one).
+    final first = <int, bool>{};
+    final last = <int, bool>{};
+    for (final c in group) {
+      first.putIfAbsent(c.frameId, () => c.added);
+      last[c.frameId] = c.added;
+    }
+    final changes = <int, PhotoChange>{};
+    for (final MapEntry(key: id, value: hasAfter) in last.entries) {
+      final hadBefore = !first[id]!;
+      if (hasAfter) {
+        changes[id] = hadBefore ? PhotoChange.replaced : PhotoChange.added;
+      } else if (hadBefore) {
+        changes[id] = PhotoChange.removed;
+      } // Else added and removed again at once: no change to show.
+    }
+    if (changes.isNotEmpty) events.add(WallEvent(group.last.moment, changes));
     group = [];
   }
 

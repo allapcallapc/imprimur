@@ -196,7 +196,6 @@ class _FrameTile extends StatelessWidget {
         ? FramePhoto(frame: frame, load: loadPhoto!, blackAndWhite: blackAndWhite)
         : null;
     return DecoratedBox(
-      key: highlighted ? ValueKey('highlighted-${frame.id}') : null,
       decoration: BoxDecoration(
         color: Color.lerp(AppColors.offWhite, AppColors.lilac, 0.25),
         border: Border.all(
@@ -263,6 +262,10 @@ class _FrameTile extends StatelessWidget {
                   ),
                 ),
               ),
+            // Marks it for tests. A leaf, last: keying the decoration would
+            // rebuild the photo (reloading it) whenever the highlight
+            // changes.
+            if (highlighted) SizedBox.shrink(key: ValueKey('highlighted-${frame.id}')),
           ],
         ),
       ),

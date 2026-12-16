@@ -11,6 +11,7 @@ import 'package:imprimur/screens/print_screen.dart';
 import 'package:imprimur/screens/set_screen.dart';
 import 'package:imprimur/services/backend_connection.dart';
 import 'package:imprimur/services/frame_service.dart';
+import 'package:imprimur/widgets/frame_photo.dart';
 
 import '../support/fake_backend.dart';
 import '../support/fake_photo_picker.dart';
@@ -435,6 +436,16 @@ void main() {
       expect(find.byKey(const ValueKey('highlighted-3')), findsOneWidget);
       // Couple still had its first photo then.
       expect(backend.requestsTo('GET', '/photo-history/1000/photo'), hasLength(1));
+
+      // Its highlight going away doesn't rebuild (reload) Dog's photo.
+      final dogPhoto = find.ancestor(of: find.byKey(const ValueKey('photo-3')), matching: find.byType(FramePhoto));
+      final before = tester.state(dogPhoto);
+      await tester.tap(find.byTooltip('Next page'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('highlighted-3')), findsNothing);
+      expect(tester.state(dogPhoto), same(before));
+      await tester.tap(find.byTooltip('Previous page'));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text('Jun 20'));
       await tester.pumpAndSettle();

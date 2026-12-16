@@ -88,6 +88,19 @@ void main() {
       expect(frameAt(frames[0], history, events[3].moment).entry!.id, 1);
     });
 
+    test('a photo added and removed at once is no change; removed after a replacement is removed', () {
+      final history = [
+        entry(1, 1, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:01.000Z'),
+        entry(2, 2, '2026-11-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+        entry(3, 2, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:01.500Z'),
+      ];
+      final events = wallEvents([frame(1), frame(2)], history);
+      expect([for (final e in events) e.changes], [
+        {2: PhotoChange.added},
+        {2: PhotoChange.removed},
+      ]);
+    });
+
     test('nothing without photos', () {
       expect(wallEvents([frame(1)], const []), isEmpty);
     });
