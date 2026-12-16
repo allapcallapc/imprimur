@@ -21,6 +21,7 @@ class WallCanvas extends StatefulWidget {
     this.showLabels = true,
     this.loadPhoto,
     this.blackAndWhite = false,
+    this.highlighted = const {},
   });
 
   /// The set's frames. Frames without a position aren't drawn.
@@ -38,6 +39,10 @@ class WallCanvas extends StatefulWidget {
   /// The set's default: its photos in black and white unless a frame says
   /// otherwise.
   final bool blackAndWhite;
+
+  /// Frames drawn highlighted, like the one being dragged - e.g. those that
+  /// changed at a point of the set's history.
+  final Set<int> highlighted;
 
   @override
   State<WallCanvas> createState() => _WallCanvasState();
@@ -149,7 +154,7 @@ class _WallCanvasState extends State<WallCanvas> {
         child: _FrameTile(
           frame: frame,
           scale: _scale,
-          highlighted: dragging,
+          highlighted: dragging || widget.highlighted.contains(frame.id),
           showLabel: widget.showLabels,
           loadPhoto: widget.loadPhoto,
           blackAndWhite: frame.showsBlackAndWhite(setDefault: widget.blackAndWhite),
@@ -257,6 +262,10 @@ class _FrameTile extends StatelessWidget {
                   ),
                 ),
               ),
+            // Marks it for tests. A leaf, last: keying the decoration would
+            // rebuild the photo (reloading it) whenever the highlight
+            // changes.
+            if (highlighted) SizedBox.shrink(key: ValueKey('highlighted-${frame.id}')),
           ],
         ),
       ),

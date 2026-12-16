@@ -3,18 +3,21 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../models/frame.dart';
 import '../models/frame_set.dart';
+import '../models/photo_history.dart';
 import '../services/frame_service.dart';
 import '../services/photo_picker.dart';
+import '../widgets/frame_photo.dart';
 import '../widgets/name_dialog.dart';
 import '../widgets/wall_canvas.dart';
+import '../widgets/wall_timeline.dart';
 import 'frame_actions.dart';
 import 'print_screen.dart';
 
 /// One set, drawn to scale like it hangs on the wall, with each frame's
 /// photo. Drag a frame to move it (saved on release), tap it to give it a
 /// photo or edit it, + to add a new or existing frame. The menu prints the
-/// set's photos, renames the set, makes its photos black and white, or
-/// deletes it.
+/// set's photos, shows its history (the wall at each photo change),
+/// renames the set, makes its photos black and white, or deletes it.
 class SetScreen extends StatefulWidget {
   const SetScreen({
     super.key,
@@ -44,6 +47,12 @@ class _SetScreenState extends State<SetScreen> {
   bool _loading = true;
   /// Why loading failed, said in the current language when shown.
   Object? _error;
+
+  /// The set's history while it's shown (null: the wall as it is,
+  /// editable): its photo history, every change it records, and the index
+  /// of the change shown.
+  ({List<PhotoHistoryEntry> history, List<WallEvent> events})? _timeline;
+  int _event = 0;
 
   FrameService get _service => widget.service;
 
@@ -102,6 +111,49 @@ class _SetScreenState extends State<SetScreen> {
         ];
       });
     }
+  }
+
+  /// Shows the set's history: the wall read-only, at each time a photo
+  /// changed (the latest first), until "Back to today".
+  Future<void> _showHistory() async {
+    List<PhotoHistoryEntry> history = const [];
+    final loaded = await runWithSnackbar(
+      context,
+      () async => history = await _service.photoHistory(setId: _set.id),
+    );
+    if (!loaded || !mounted) return;
+    final events = wallEvents(_inSet, history);
+    if (events.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.timelineEmpty)),
+      );
+      return;
+    }
+    setState(() {
+      _timeline = (history: history, events: events);
+      _event = events.length - 1;
+    });
+  }
+
+  /// The set's frames right after [event], and a loader for those photos:
+  /// current ones from the frame, past ones from the history.
+  ({List<Frame> frames, PhotoLoader load}) _wallAt(WallEvent event, List<PhotoHistoryEntry> history) {
+    final entries = <int, PhotoHistoryEntry>{};
+    final frames = [
+      for (final frame in _inSet)
+        () {
+          final then = frameAt(frame, history, event.moment);
+          if (then.entry != null) entries[frame.id] = then.entry!;
+          return then.frame;
+        }(),
+    ];
+    return (
+      frames: frames,
+      load: (frame) {
+        final entry = entries[frame.id];
+        return entry != null ? _service.historyPhoto(entry) : _service.photo(frame);
+      },
+    );
   }
 
   /// The set's photos at their exact size, as a PDF (the print screen).
@@ -237,12 +289,22 @@ class _SetScreenState extends State<SetScreen> {
           PopupMenuButton<String>(
             onSelected: (value) {
               if (value == 'print') _print();
+              if (value == 'history') _showHistory();
               if (value == 'rename') _rename();
               if (value == 'black-and-white') _toggleBlackAndWhite();
               if (value == 'delete') _delete();
             },
             itemBuilder: (context) => [
-              PopupMenuItem(value: 'print', enabled: !_loading && _error == null, child: Text(l10n.printPhotos)),
+              PopupMenuItem(
+                value: 'print',
+                enabled: !_loading && _error == null && _timeline == null,
+                child: Text(l10n.printPhotos),
+              ),
+              PopupMenuItem(
+                value: 'history',
+                enabled: !_loading && _error == null && _inSet.isNotEmpty && _timeline == null,
+                child: Text(l10n.setHistory),
+              ),
               PopupMenuItem(value: 'rename', child: Text(l10n.renameSet)),
               CheckedPopupMenuItem(
                 value: 'black-and-white',
@@ -255,7 +317,7 @@ class _SetScreenState extends State<SetScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: _timeline != null ? null : FloatingActionButton(
         onPressed: _loading || _error != null ? null : _add,
         tooltip: l10n.addFrameTooltip,
         child: const Icon(Icons.add),
@@ -294,6 +356,68 @@ class _SetScreenState extends State<SetScreen> {
             textAlign: TextAlign.center,
           ),
         ),
+      );
+    }
+    final timeline = _timeline;
+    if (timeline != null) {
+      final event = timeline.events[_event];
+      final wall = _wallAt(event, timeline.history);
+      final names = {for (final f in frames) f.id: f.name};
+      final changes = [
+        for (final MapEntry(key: id, value: change) in event.changes.entries)
+          l10n.photoChange(change, names[id] ?? ''),
+      ].join(', ');
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+            child: Row(
+              children: [
+                const Icon(Icons.history),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.timelineCaption(l10n.date(event.time), changes),
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(l10n.timelineHint, style: Theme.of(context).textTheme.bodySmall),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _timeline = null),
+                  child: Text(l10n.backToToday),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: WallCanvas(
+                frames: wall.frames,
+                loadPhoto: wall.load,
+                blackAndWhite: _set.blackAndWhite,
+                highlighted: event.changes.keys.toSet(),
+              ),
+            ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: WallTimeline(
+                events: timeline.events,
+                selected: _event,
+                onSelected: (i) => setState(() => _event = i),
+              ),
+            ),
+          ),
+        ],
       );
     }
     return Column(

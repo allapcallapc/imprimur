@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
@@ -10,10 +11,12 @@ import 'package:imprimur/screens/print_screen.dart';
 import 'package:imprimur/screens/set_screen.dart';
 import 'package:imprimur/services/backend_connection.dart';
 import 'package:imprimur/services/frame_service.dart';
+import 'package:imprimur/widgets/frame_photo.dart';
 
 import '../support/fake_backend.dart';
 import '../support/fake_photo_picker.dart';
 import '../support/fake_secure_storage_platform.dart';
+import '../support/localized_app.dart';
 import '../support/photo_finders.dart';
 
 void main() {
@@ -36,7 +39,7 @@ void main() {
     FrameSet current(FrameSet set) =>
         backend.sets.where((s) => s['id'] == set.id).map(FrameSet.fromJson).firstOrNull ?? set;
     await tester.pumpWidget(
-      MaterialApp(
+      localizedApp(
         home: Builder(
           builder: (context) => Scaffold(
             body: TextButton(
@@ -379,6 +382,91 @@ void main() {
       expect({for (final f in screen.frames) f.frame.name: f.blackAndWhite}, {'Couple': true, 'Dog': false});
       expect(find.byKey(const ValueKey('print-frame-2')), findsOneWidget);
       expect(find.byKey(const ValueKey('print-frame-3')), findsOneWidget);
+    });
+  });
+
+  group('history', () {
+    Future<void> openHistory(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Show menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('History'));
+      await tester.pumpAndSettle();
+    }
+
+    /// Couple got a photo on Nov 20, replaced on Dec 10; Dog got one on
+    /// Dec 1 (local times, so the days don't depend on the time zone).
+    FakeBackend backendWithChanges() {
+      String iso(DateTime t) => t.toUtc().toIso8601String();
+      final backend = backendWithFrames();
+      backend.frames[0]['photoAssignedAt'] = iso(DateTime(2026, 12, 10, 12));
+      backend.photos[2] = onePixelPng;
+      backend.addHistory(
+        2,
+        Uint8List.fromList([...onePixelPng]),
+        assignedAt: iso(DateTime(2026, 6, 20, 12)),
+        removedAt: iso(DateTime(2026, 12, 10, 12)),
+      );
+      backend.frames[1]['photoAssignedAt'] = iso(DateTime(2026, 12, 1, 12));
+      backend.photos[3] = onePixelPng;
+      return backend;
+    }
+
+    testWidgets('steps through each photo change, read-only, until back to today', (tester) async {
+      final backend = backendWithChanges();
+      await pumpSet(tester, backend);
+
+      await openHistory(tester);
+
+      expect(backend.requestsTo('GET', '/photo-history').single.url.query, 'setId=1');
+      // Grouped by half year, the latest change shown first.
+      expect(find.text('Jan–Jun 2026'), findsOneWidget);
+      expect(find.text('Jul–Dec 2026'), findsOneWidget);
+      expect(find.text('Dec 10, 2026 · Couple: photo replaced'), findsOneWidget);
+      expect(find.byKey(const ValueKey('highlighted-2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('highlighted-3')), findsNothing);
+      // Read-only.
+      expect(find.byType(FloatingActionButton), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('photo-3')));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit frame'), findsNothing);
+
+      await tester.tap(find.byTooltip('Previous page'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dec 1, 2026 · Dog: new photo'), findsOneWidget);
+      expect(find.byKey(const ValueKey('highlighted-3')), findsOneWidget);
+      // Couple still had its first photo then.
+      expect(backend.requestsTo('GET', '/photo-history/1000/photo'), hasLength(1));
+
+      // Its highlight going away doesn't rebuild (reload) Dog's photo.
+      final dogPhoto = find.ancestor(of: find.byKey(const ValueKey('photo-3')), matching: find.byType(FramePhoto));
+      final before = tester.state(dogPhoto);
+      await tester.tap(find.byTooltip('Next page'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('highlighted-3')), findsNothing);
+      expect(tester.state(dogPhoto), same(before));
+      await tester.tap(find.byTooltip('Previous page'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Jun 20'));
+      await tester.pumpAndSettle();
+      expect(find.text('Jun 20, 2026 · Couple: new photo'), findsOneWidget);
+      expect(find.byKey(const ValueKey('photo-2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('photo-3')), findsNothing);
+      expect(find.text('Dog'), findsOneWidget);
+
+      await tester.tap(find.text('Back to today'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(' · '), findsNothing);
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+    });
+
+    testWidgets('says so when no photo has changed yet', (tester) async {
+      await pumpSet(tester, backendWithFrames());
+
+      await openHistory(tester);
+
+      expect(find.text('No photo changes in this set yet.'), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsOneWidget);
     });
   });
 

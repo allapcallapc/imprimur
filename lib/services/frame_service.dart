@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/frame.dart';
 import '../models/frame_set.dart';
+import '../models/photo_history.dart';
 import 'backend_connection.dart';
 
 /// Which request a [FrameServiceException] came from - so the app can say
@@ -18,6 +19,9 @@ enum FrameRequest {
   removePhoto('Could not remove the photo.'),
   loadPhoto('Could not load the photo.'),
   saveCrop('Could not save the crop.'),
+  loadHistory('Could not load the photo history.'),
+  putBackPhoto('Could not put the photo back.'),
+  deleteHistoryPhoto('Could not delete the photo from the history.'),
   loadSets('Could not load sets.'),
   addSet('Could not add the set.'),
   renameSet('Could not rename the set.'),
@@ -75,10 +79,14 @@ class FrameService {
   /// screen stays in memory through its widget even once dropped here.
   final int photoCacheBytes;
 
-  /// Downloaded (or just uploaded) photos by frame id, least recently used
-  /// first, each tagged with the frame's photoAssignedAt so a replaced
-  /// photo is downloaded again.
-  final _photos = <int, _CachedPhoto>{};
+  /// Downloaded (or just uploaded) photos, least recently used first: each
+  /// frame's current photo by [_frameKey], tagged with the frame's
+  /// photoAssignedAt so a replaced photo is downloaded again, and past
+  /// photos by [_historyKey] (they never change).
+  final _photos = <String, _CachedPhoto>{};
+
+  static String _frameKey(int frameId) => 'frame:$frameId';
+  static String _historyKey(int entryId) => 'history:$entryId';
 
   Uri _uri(String path) => Uri.parse('${_connection.url}$path');
 
@@ -148,7 +156,9 @@ class FrameService {
       headers: _connection.authHeaders,
     );
     _check(response, 204, FrameRequest.deleteFrame);
-    _photos.remove(id);
+    _photos.remove(_frameKey(id));
+    // Its history went with it.
+    _photos.removeWhere((key, photo) => photo.frameId == id);
   }
 
   // --- Photos ---------------------------------------------------------------
@@ -176,13 +186,7 @@ class FrameService {
     _check(response, 200, FrameRequest.savePhoto);
     final frame = Frame.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
     // No need to download what was just uploaded.
-    _photos.remove(id);
-    final assignedAt = frame.photoAssignedAt!;
-    _photos[id] = _CachedPhoto(
-      assignedAt,
-      Future.value((bytes: bytes, assignedAt: assignedAt)),
-    )..size = bytes.length;
-    _evictPhotos(keep: id);
+    _keepPhoto(frame, Future.value((bytes: bytes, assignedAt: frame.photoAssignedAt!)), bytes.length);
     return frame;
   }
 
@@ -193,7 +197,7 @@ class FrameService {
       headers: _connection.authHeaders,
     );
     _check(response, 200, FrameRequest.removePhoto);
-    _photos.remove(id);
+    _photos.remove(_frameKey(id));
     return Frame.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
@@ -209,7 +213,7 @@ class FrameService {
     if (assignedAt == null) {
       throw ArgumentError('Frame ${frame.id} has no photo.');
     }
-    final id = frame.id;
+    final id = _frameKey(frame.id);
     final cached = _photos.remove(id);
     // A cached photo newer than asked for (photoAssignedAt timestamps sort
     // in time order) is what downloading again would return anyway.
@@ -218,7 +222,7 @@ class FrameService {
       return cached.bytes;
     }
     late final _CachedPhoto entry;
-    final bytes = _downloadPhoto(id).then(
+    final bytes = _downloadPhoto(frame.id).then(
       (d) {
         if (identical(_photos[id], entry)) {
           // The backend sends the frame's current photo: if [frame] was
@@ -236,15 +240,23 @@ class FrameService {
         Error.throwWithStackTrace(error, stackTrace);
       },
     );
-    entry = _CachedPhoto(assignedAt, bytes);
+    entry = _CachedPhoto(assignedAt, bytes, frameId: frame.id);
     _photos[id] = entry;
     return entry.bytes;
+  }
+
+  /// Caches [bytes] as [frame]'s current photo, so it isn't downloaded.
+  void _keepPhoto(Frame frame, Future<PhotoData> bytes, int size) {
+    final key = _frameKey(frame.id);
+    _photos.remove(key);
+    _photos[key] = _CachedPhoto(frame.photoAssignedAt!, bytes, frameId: frame.id)..size = size;
+    _evictPhotos(keep: key);
   }
 
   /// Drops the least recently used downloaded photos until the cache fits
   /// [photoCacheBytes], never [keep] (the photo just added) nor a photo
   /// still downloading.
-  void _evictPhotos({required int keep}) {
+  void _evictPhotos({required String keep}) {
     var total = _photos.values.fold(0, (sum, p) => sum + p.size);
     for (final id in _photos.keys.toList()) {
       if (total <= photoCacheBytes) return;
@@ -268,6 +280,91 @@ class FrameService {
       bytes: response.bodyBytes,
       assignedAt: assignedAt == null || assignedAt.isEmpty ? null : assignedAt,
     );
+  }
+
+  // --- Photo history --------------------------------------------------------
+
+  /// The photos frame [frameId] held before its current one - or, with
+  /// [setId], that every frame now in that set did - most recently removed
+  /// first. Give one of the two.
+  Future<List<PhotoHistoryEntry>> photoHistory({int? frameId, int? setId}) async {
+    assert((frameId == null) != (setId == null), 'Give frameId or setId.');
+    final query = frameId != null ? 'frameId=$frameId' : 'setId=$setId';
+    final response = await _httpClient.get(
+      _uri('/photo-history?$query'),
+      headers: _connection.authHeaders,
+    );
+    _check(response, 200, FrameRequest.loadHistory);
+    final list = jsonDecode(response.body) as List<dynamic>;
+    return list.map((e) => PhotoHistoryEntry.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  /// A past photo, as [PhotoData] labelled with its [PhotoHistoryEntry.assignedAt]
+  /// - what FramePhoto expects for [PhotoHistoryEntry.inFrame]'s frame.
+  /// Downloaded once (it never changes), kept with the frames' photos (see
+  /// [photoCacheBytes]); a failed download is retried on the next call.
+  Future<PhotoData> historyPhoto(PhotoHistoryEntry entry) {
+    final key = _historyKey(entry.id);
+    final cached = _photos.remove(key);
+    if (cached != null) {
+      _photos[key] = cached; // Now the most recently used.
+      return cached.bytes;
+    }
+    late final _CachedPhoto photo;
+    final bytes = () async {
+      final response = await _httpClient.get(
+        _uri('/photo-history/${entry.id}/photo'),
+        headers: _connection.authHeaders,
+      );
+      _check(response, 200, FrameRequest.loadPhoto);
+      return (bytes: response.bodyBytes, assignedAt: entry.assignedAt);
+    }()
+        .then(
+      (d) {
+        if (identical(_photos[key], photo)) {
+          photo.size = d.bytes.length;
+          _evictPhotos(keep: key);
+        }
+        return d;
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        if (identical(_photos[key], photo)) _photos.remove(key);
+        Error.throwWithStackTrace(error, stackTrace);
+      },
+    );
+    photo = _CachedPhoto(entry.assignedAt, bytes, frameId: entry.frameId);
+    _photos[key] = photo;
+    return bytes;
+  }
+
+  /// Puts [entry]'s photo back in its frame, with its crop; the frame's
+  /// current photo moves into the history. Returns the updated frame.
+  Future<Frame> putBackPhoto(PhotoHistoryEntry entry) async {
+    final response = await _httpClient.post(
+      _uri('/photo-history/${entry.id}/restore'),
+      headers: _connection.authHeaders,
+    );
+    _check(response, 200, FrameRequest.putBackPhoto);
+    final frame = Frame.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+    // The same image: no need to download it again as the frame's photo.
+    final past = _photos[_historyKey(entry.id)];
+    final assignedAt = frame.photoAssignedAt;
+    if (past != null && past.size > 0 && assignedAt != null) {
+      _keepPhoto(frame, past.bytes.then((d) => (bytes: d.bytes, assignedAt: assignedAt)), past.size);
+    } else {
+      _photos.remove(_frameKey(frame.id));
+    }
+    return frame;
+  }
+
+  /// Deletes [entry] from the history for good, its image too.
+  Future<void> deleteHistoryPhoto(PhotoHistoryEntry entry) async {
+    final response = await _httpClient.delete(
+      _uri('/photo-history/${entry.id}'),
+      headers: _connection.authHeaders,
+    );
+    _check(response, 204, FrameRequest.deleteHistoryPhoto);
+    _photos.remove(_historyKey(entry.id));
   }
 
   // --- Sets -----------------------------------------------------------------
@@ -349,10 +446,14 @@ class FrameService {
 }
 
 class _CachedPhoto {
-  _CachedPhoto(this.assignedAt, this.bytes);
+  _CachedPhoto(this.assignedAt, this.bytes, {required this.frameId});
 
-  /// Which photo this is: the frame's photoAssignedAt.
+  /// Which photo this is: the frame's photoAssignedAt (then, for a past
+  /// photo).
   String assignedAt;
+
+  /// The frame it's (or was) in.
+  final int frameId;
   final Future<PhotoData> bytes;
 
   /// Bytes held once downloaded; 0 while downloading.

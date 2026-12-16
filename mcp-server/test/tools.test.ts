@@ -43,9 +43,10 @@ function fakeBackend() {
 
   const fetchImpl = (async (url: string | URL, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
-    const path = new URL(String(url)).pathname;
+    const parsed = new URL(String(url));
+    const path = parsed.pathname;
     const body = init?.body ? (JSON.parse(init.body as string) as Record<string, unknown>) : {};
-    bodies.push({ method, path, body });
+    bodies.push({ method, path: path + parsed.search, body });
     const [, resource, rawId, sub] = path.split('/');
     const id = Number(rawId);
 
@@ -58,6 +59,16 @@ function fakeBackend() {
       }
       if (method === 'PATCH') return jsonResponse({ id, name: 'Hallway', blackAndWhite: false, ...body });
       if (method === 'DELETE') return new Response(null, { status: 204 });
+    }
+    if (resource === 'photo-history' && method === 'GET') {
+      return jsonResponse([
+        { id: 7, frameId: 2, assignedAt: '2026-11-01T10:00:00.000Z', removedAt: '2026-12-01T10:00:00.000Z', photoCrop: { zoom: 2, x: 0, y: 0 } },
+        { id: 5, frameId: 99, assignedAt: '2026-10-01T10:00:00.000Z', removedAt: '2026-11-01T10:00:00.000Z', photoCrop: null },
+      ]);
+    }
+    if (resource === 'photo-history' && sub === 'restore' && method === 'POST') {
+      const current = frames.find((f) => f.id === 2)!;
+      return jsonResponse({ ...current, photoAssignedAt: '2026-12-16T10:00:00.000Z', photoCrop: { zoom: 2, x: 0, y: 0 } });
     }
     if (resource === 'frames' && sub === 'photo' && method === 'DELETE') {
       const current = frames.find((f) => f.id === id)!;
@@ -110,7 +121,9 @@ describe('Imprimur MCP tools', () => {
       'delete_frame',
       'delete_set',
       'list_frames',
+      'list_photo_history',
       'list_sets',
+      'put_back_photo',
       'remove_frame_photo',
       'rename_set',
       'update_frame',
@@ -142,6 +155,27 @@ describe('Imprimur MCP tools', () => {
   it('remove_frame_photo takes the photo out of a frame', async () => {
     expect(await call('remove_frame_photo', { frameId: 2 })).toMatchObject({ id: 2, photoAssignedAt: null });
     expect(lastBody()).toEqual({ method: 'DELETE', path: '/frames/2/photo', body: {} });
+  });
+
+  it('list_photo_history lists a frame\'s or a set\'s past photos, with frame names', async () => {
+    expect(await call('list_photo_history', { frameId: 2 })).toEqual([
+      { id: 7, frameId: 2, frameName: 'Couple', assignedAt: '2026-11-01T10:00:00.000Z', removedAt: '2026-12-01T10:00:00.000Z', cropped: true },
+      { id: 5, frameId: 99, frameName: null, assignedAt: '2026-10-01T10:00:00.000Z', removedAt: '2026-11-01T10:00:00.000Z', cropped: false },
+    ]);
+    expect(backend.bodies.map((b) => b.path)).toContain('/photo-history?frameId=2');
+    await call('list_photo_history', { setId: 1 });
+    expect(backend.bodies.map((b) => b.path)).toContain('/photo-history?setId=1');
+
+    for (const args of [{}, { frameId: 2, setId: 1 }]) {
+      const result = await client.callTool({ name: 'list_photo_history', arguments: args });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toMatch(/either frameId or setId/);
+    }
+  });
+
+  it('put_back_photo puts a past photo back in its frame', async () => {
+    expect(await call('put_back_photo', { historyId: 7 })).toMatchObject({ id: 2, photoAssignedAt: '2026-12-16T10:00:00.000Z', photoCropped: true });
+    expect(lastBody()).toEqual({ method: 'POST', path: '/photo-history/7/restore', body: {} });
   });
 
   it('list_frames describes every frame', async () => {

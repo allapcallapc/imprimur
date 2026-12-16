@@ -106,8 +106,10 @@ itself is reachable, same check the connect screen and backend both use.
 | `list_frames` | `GET /frames` | Every frame, sorted by name, with `photoAssignedAt` (null: no photo). |
 | `add_frame` | `POST /frames` | Returns the new frame with its id. |
 | `update_frame` | `PATCH /frames/:id` | Only the fields given change. `blackAndWhite`: true, false, or null to follow its set. |
-| `delete_frame` | `DELETE /frames/:id` | Deletes its photo too. |
-| `remove_frame_photo` | `DELETE /frames/:id/photo` | Photos are assigned in the app, which uploads the image; here they can only be seen and removed. |
+| `delete_frame` | `DELETE /frames/:id` | Deletes its photo and photo history too. |
+| `remove_frame_photo` | `DELETE /frames/:id/photo` | Photos are assigned in the app, which uploads the image; here they can be seen and taken out (into the frame's photo history). |
+| `list_photo_history` | `GET /photo-history` + `GET /frames` | A frame's (`frameId`) or a set's (`setId`) past photos, with when each was in its frame. |
+| `put_back_photo` | `POST /photo-history/:id/restore` | Puts a past photo back in its frame; the current one moves into the history. Past photos are deleted for good only in the app. |
 
 ## Local development
 

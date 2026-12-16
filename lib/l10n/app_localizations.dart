@@ -311,7 +311,7 @@ abstract class AppLocalizations {
   /// Explains removing a photo.
   ///
   /// In en, this message translates to:
-  /// **'The photo is deleted from Imprimur. The copy in your gallery is kept.'**
+  /// **'The photo moves into the frame\'s history, where you can put it back. The copy in your gallery is kept.'**
   String get removePhotoMessage;
 
   /// Confirms removing a photo.
@@ -323,7 +323,7 @@ abstract class AppLocalizations {
   /// Explains deleting a frame.
   ///
   /// In en, this message translates to:
-  /// **'The frame is removed for good.'**
+  /// **'The frame and its photo history are removed for good.'**
   String get deleteFrameMessage;
 
   /// Above the frames that can be added to this set.
@@ -1015,6 +1015,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'All photos ({selected} of {total})'**
   String printSelectAll(int selected, int total);
+
+  /// Frame menu: opens the photos this frame held before.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get photoHistory;
+
+  /// History screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'History: {name}'**
+  String photoHistoryTitle(String name);
+
+  /// History screen: shown when the frame has no past photos.
+  ///
+  /// In en, this message translates to:
+  /// **'No past photos yet. When you replace or remove this frame\'s photo, it moves here.'**
+  String get photoHistoryEmpty;
+
+  /// History screen: when a past photo was in the frame (two dates).
+  ///
+  /// In en, this message translates to:
+  /// **'{from} – {to}'**
+  String photoHistoryPeriod(String from, String to);
+
+  /// History screen: button that puts a past photo back in its frame (its current photo moves into the history).
+  ///
+  /// In en, this message translates to:
+  /// **'Put back'**
+  String get putBackPhoto;
+
+  /// Snackbar after putting a past photo back in its frame.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo put back. The one it replaced is in the history.'**
+  String get photoPutBack;
+
+  /// Confirm dialog title: deleting a past photo from the history.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this photo for good?'**
+  String get deleteHistoryPhotoTitle;
+
+  /// Confirm dialog message: deleting a past photo from the history.
+  ///
+  /// In en, this message translates to:
+  /// **'It\'s removed from the history and can\'t be put back. The copy in your gallery is kept.'**
+  String get deleteHistoryPhotoMessage;
+
+  /// Set screen: leaves the history timeline, back to the wall as it is.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to today'**
+  String get backToToday;
+
+  /// Error: loading a frame's or set's photo history failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the photo history.'**
+  String get errorLoadHistory;
+
+  /// Error: putting a past photo back failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not put the photo back.'**
+  String get errorPutBackPhoto;
+
+  /// Error: deleting a past photo failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete the photo from the history.'**
+  String get errorDeleteHistoryPhoto;
+
+  /// Error: the past photo was deleted (e.g. from another device).
+  ///
+  /// In en, this message translates to:
+  /// **'This photo is no longer in the history.'**
+  String get errorHistoryNotFound;
+
+  /// Set screen menu: shows the wall's timeline, each time a photo changed.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get setHistory;
+
+  /// Snackbar: the set's history has nothing to show.
+  ///
+  /// In en, this message translates to:
+  /// **'No photo changes in this set yet.'**
+  String get timelineEmpty;
+
+  /// Set screen, history timeline: how it works (frame moves aren't recorded).
+  ///
+  /// In en, this message translates to:
+  /// **'Slide through each time a photo changed. Frames are shown where they hang now.'**
+  String get timelineHint;
+
+  /// Set screen, history timeline: the date of the change shown, and what changed.
+  ///
+  /// In en, this message translates to:
+  /// **'{date} · {changes}'**
+  String timelineCaption(String date, String changes);
+
+  /// Set screen, history timeline: a frame got a photo.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}: new photo'**
+  String wallChangeAdded(String name);
+
+  /// Set screen, history timeline: a frame's photo was replaced (or a past one put back).
+  ///
+  /// In en, this message translates to:
+  /// **'{name}: photo replaced'**
+  String wallChangeReplaced(String name);
+
+  /// Set screen, history timeline: a frame's photo was removed.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}: photo removed'**
+  String wallChangeRemoved(String name);
+
+  /// Set screen, history timeline: a half year under the slider, e.g. Jul–Dec 2026.
+  ///
+  /// In en, this message translates to:
+  /// **'{from}–{to} {year}'**
+  String semester(String from, String to, String year);
 }
 
 class _AppLocalizationsDelegate

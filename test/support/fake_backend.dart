@@ -4,8 +4,9 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-/// An in-memory stand-in for the backend Worker's /sets, /frames and
-/// /frames/:id/photo routes (see backend/src/index.ts), for widget tests.
+/// An in-memory stand-in for the backend Worker's /sets, /frames,
+/// /frames/:id/photo and /photo-history routes (see backend/src/index.ts),
+/// for widget tests.
 /// Records every request.
 class FakeBackend {
   FakeBackend({
@@ -21,6 +22,43 @@ class FakeBackend {
   /// Each frame's photo bytes, by frame id.
   final Map<int, Uint8List> photos = {};
   int _photoVersion = 0;
+
+  /// Past photos, as the API sends them (oldest first), plus their bytes
+  /// under 'bytes' (not sent). Replacing or removing a photo adds one.
+  final List<Map<String, dynamic>> history = [];
+  int _historyVersion = 0;
+
+  /// Adds a past photo of frame [frameId] to [history], as if it was in it
+  /// from [assignedAt] to [removedAt]. Returns its id.
+  int addHistory(int frameId, Uint8List bytes, {required String assignedAt, required String removedAt, Map<String, dynamic>? photoCrop}) {
+    final id = 1000 + history.length;
+    history.add({
+      'id': id,
+      'frameId': frameId,
+      'assignedAt': assignedAt,
+      'removedAt': removedAt,
+      'photoCrop': photoCrop,
+      'bytes': bytes,
+    });
+    return id;
+  }
+
+  /// Moves frame [frame]'s photo, if any, into [history].
+  void _archive(Map<String, dynamic> frame) {
+    final id = frame['id'] as int;
+    final bytes = photos[id];
+    if (bytes == null) return;
+    addHistory(
+      id,
+      bytes,
+      assignedAt: frame['photoAssignedAt'] as String,
+      removedAt: '2026-12-03T10:00:00.${(++_historyVersion).toString().padLeft(3, '0')}Z',
+      photoCrop: frame['photoCrop'] as Map<String, dynamic>?,
+    );
+  }
+
+  static Map<String, dynamic> _historyJson(Map<String, dynamic> entry) =>
+      {for (final e in entry.entries) if (e.key != 'bytes') e.key: e.value};
 
   /// When set, every request answers this status with an error body -
   /// with [failCode] as its code, if set (see backend/src/index.ts).
@@ -66,6 +104,7 @@ class FakeBackend {
       return _json({'error': 'Boom', 'code': ?failCode}, failWith!);
     }
     final segments = request.url.pathSegments;
+    if (segments.first == 'photo-history') return _handleHistory(request, segments);
     if (segments.length == 3 && segments[2] == 'photo') {
       return _handlePhoto(request, int.parse(segments[1]));
     }
@@ -125,6 +164,7 @@ class FakeBackend {
       case ('DELETE', 'frames'):
         frames.removeWhere((f) => f['id'] == id);
         photos.remove(id);
+        history.removeWhere((h) => h['frameId'] == id);
         return http.Response('', 204);
     }
     return _json({'error': 'Not found'}, 404);
@@ -135,6 +175,7 @@ class FakeBackend {
     if (frame == null) return _json({'error': 'Frame not found.'}, 404);
     switch (request.method) {
       case 'PUT':
+        _archive(frame);
         photos[id] = request.bodyBytes;
         frame['photoAssignedAt'] = '2026-12-02T10:00:00.${(++_photoVersion).toString().padLeft(3, '0')}Z';
         frame['photoCrop'] = null;
@@ -144,10 +185,50 @@ class FakeBackend {
         if (bytes == null) return _json({'error': 'This frame has no photo.'}, 404);
         return http.Response.bytes(bytes, 200);
       case 'DELETE':
+        _archive(frame);
         photos.remove(id);
         frame['photoAssignedAt'] = null;
         frame['photoCrop'] = null;
         return _json(frame, 200);
+    }
+    return _json({'error': 'Not found'}, 404);
+  }
+
+  http.Response _handleHistory(http.Request request, List<String> segments) {
+    if (segments.length == 1 && request.method == 'GET') {
+      final frameId = int.tryParse(request.url.queryParameters['frameId'] ?? '');
+      final setId = int.tryParse(request.url.queryParameters['setId'] ?? '');
+      final frameIds = {
+        for (final f in frames)
+          if (f['id'] == frameId || (setId != null && f['setId'] == setId)) f['id'] as int,
+      };
+      return _json(
+        [
+          for (final h in history.reversed)
+            if (frameIds.contains(h['frameId'])) _historyJson(h),
+        ],
+        200,
+      );
+    }
+    final id = int.parse(segments[1]);
+    final entry = history.where((h) => h['id'] == id).firstOrNull;
+    if (entry == null) {
+      return _json({'error': 'This photo is no longer in the history.', 'code': 'history_not_found'}, 404);
+    }
+    switch ((request.method, segments.length > 2 ? segments[2] : null)) {
+      case ('GET', 'photo'):
+        return http.Response.bytes(entry['bytes'] as Uint8List, 200);
+      case ('POST', 'restore'):
+        final frameId = entry['frameId'] as int;
+        final frame = frames.firstWhere((f) => f['id'] == frameId);
+        _archive(frame);
+        photos[frameId] = entry['bytes'] as Uint8List;
+        frame['photoAssignedAt'] = '2026-12-02T10:00:00.${(++_photoVersion).toString().padLeft(3, '0')}Z';
+        frame['photoCrop'] = entry['photoCrop'];
+        return _json(frame, 200);
+      case ('DELETE', null):
+        history.remove(entry);
+        return http.Response('', 204);
     }
     return _json({'error': 'Not found'}, 404);
   }

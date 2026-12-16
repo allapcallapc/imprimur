@@ -136,13 +136,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get removePhotoMessage =>
-      'The photo is deleted from Imprimur. The copy in your gallery is kept.';
+      'The photo moves into the frame\'s history, where you can put it back. The copy in your gallery is kept.';
 
   @override
   String get remove => 'Remove';
 
   @override
-  String get deleteFrameMessage => 'The frame is removed for good.';
+  String get deleteFrameMessage =>
+      'The frame and its photo history are removed for good.';
 
   @override
   String get addExistingFrame => 'Or add a frame without a set:';
@@ -546,5 +547,87 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String printSelectAll(int selected, int total) {
     return 'All photos ($selected of $total)';
+  }
+
+  @override
+  String get photoHistory => 'History';
+
+  @override
+  String photoHistoryTitle(String name) {
+    return 'History: $name';
+  }
+
+  @override
+  String get photoHistoryEmpty =>
+      'No past photos yet. When you replace or remove this frame\'s photo, it moves here.';
+
+  @override
+  String photoHistoryPeriod(String from, String to) {
+    return '$from – $to';
+  }
+
+  @override
+  String get putBackPhoto => 'Put back';
+
+  @override
+  String get photoPutBack =>
+      'Photo put back. The one it replaced is in the history.';
+
+  @override
+  String get deleteHistoryPhotoTitle => 'Delete this photo for good?';
+
+  @override
+  String get deleteHistoryPhotoMessage =>
+      'It\'s removed from the history and can\'t be put back. The copy in your gallery is kept.';
+
+  @override
+  String get backToToday => 'Back to today';
+
+  @override
+  String get errorLoadHistory => 'Could not load the photo history.';
+
+  @override
+  String get errorPutBackPhoto => 'Could not put the photo back.';
+
+  @override
+  String get errorDeleteHistoryPhoto =>
+      'Could not delete the photo from the history.';
+
+  @override
+  String get errorHistoryNotFound => 'This photo is no longer in the history.';
+
+  @override
+  String get setHistory => 'History';
+
+  @override
+  String get timelineEmpty => 'No photo changes in this set yet.';
+
+  @override
+  String get timelineHint =>
+      'Slide through each time a photo changed. Frames are shown where they hang now.';
+
+  @override
+  String timelineCaption(String date, String changes) {
+    return '$date · $changes';
+  }
+
+  @override
+  String wallChangeAdded(String name) {
+    return '$name: new photo';
+  }
+
+  @override
+  String wallChangeReplaced(String name) {
+    return '$name: photo replaced';
+  }
+
+  @override
+  String wallChangeRemoved(String name) {
+    return '$name: photo removed';
+  }
+
+  @override
+  String semester(String from, String to, String year) {
+    return '$from–$to $year';
   }
 }

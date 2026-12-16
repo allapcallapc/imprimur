@@ -137,13 +137,14 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get removePhotoMessage =>
-      'La photo est supprimée d\'Imprimur. La copie dans votre galerie est conservée.';
+      'La photo passe dans l\'historique du cadre, d\'où vous pouvez la remettre. La copie dans votre galerie est conservée.';
 
   @override
   String get remove => 'Retirer';
 
   @override
-  String get deleteFrameMessage => 'Le cadre est supprimé définitivement.';
+  String get deleteFrameMessage =>
+      'Le cadre et l\'historique de ses photos sont supprimés définitivement.';
 
   @override
   String get addExistingFrame => 'Ou ajoutez un cadre hors composition :';
@@ -549,5 +550,91 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String printSelectAll(int selected, int total) {
     return 'Toutes les photos ($selected sur $total)';
+  }
+
+  @override
+  String get photoHistory => 'Historique';
+
+  @override
+  String photoHistoryTitle(String name) {
+    return 'Historique : $name';
+  }
+
+  @override
+  String get photoHistoryEmpty =>
+      'Aucune photo passée pour l\'instant. Quand vous remplacez ou retirez la photo de ce cadre, elle arrive ici.';
+
+  @override
+  String photoHistoryPeriod(String from, String to) {
+    return 'Du $from au $to';
+  }
+
+  @override
+  String get putBackPhoto => 'Remettre';
+
+  @override
+  String get photoPutBack =>
+      'Photo remise. Celle qu\'elle remplace est dans l\'historique.';
+
+  @override
+  String get deleteHistoryPhotoTitle =>
+      'Supprimer cette photo définitivement ?';
+
+  @override
+  String get deleteHistoryPhotoMessage =>
+      'Elle est retirée de l\'historique et ne pourra plus être remise. La copie dans votre galerie est conservée.';
+
+  @override
+  String get backToToday => 'Revenir à aujourd\'hui';
+
+  @override
+  String get errorLoadHistory =>
+      'Impossible de charger l\'historique des photos.';
+
+  @override
+  String get errorPutBackPhoto => 'Impossible de remettre la photo.';
+
+  @override
+  String get errorDeleteHistoryPhoto =>
+      'Impossible de supprimer la photo de l\'historique.';
+
+  @override
+  String get errorHistoryNotFound =>
+      'Cette photo n\'est plus dans l\'historique.';
+
+  @override
+  String get setHistory => 'Historique';
+
+  @override
+  String get timelineEmpty =>
+      'Aucun changement de photo dans cette composition pour l\'instant.';
+
+  @override
+  String get timelineHint =>
+      'Glissez d\'un changement de photo à l\'autre. Les cadres sont montrés là où ils sont accrochés maintenant.';
+
+  @override
+  String timelineCaption(String date, String changes) {
+    return '$date · $changes';
+  }
+
+  @override
+  String wallChangeAdded(String name) {
+    return '$name : nouvelle photo';
+  }
+
+  @override
+  String wallChangeReplaced(String name) {
+    return '$name : photo remplacée';
+  }
+
+  @override
+  String wallChangeRemoved(String name) {
+    return '$name : photo retirée';
+  }
+
+  @override
+  String semester(String from, String to, String year) {
+    return '$from–$to $year';
   }
 }

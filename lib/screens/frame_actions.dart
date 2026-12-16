@@ -9,6 +9,7 @@ import '../services/photo_picker.dart';
 import '../widgets/frame_dialog.dart';
 import '../widgets/frame_photo.dart';
 import 'crop_screen.dart';
+import 'photo_history_screen.dart';
 import 'print_screen.dart';
 
 // Frame create/edit/delete and photo flows shared by the home and set
@@ -16,8 +17,8 @@ import 'print_screen.dart';
 // caller knows to reload. Errors are shown in a snackbar.
 
 /// What tapping a frame opens: its photo (if any) and what can be done
-/// with it - choose or replace the photo, crop it, print it, remove it, or
-/// edit the frame.
+/// with it - choose or replace the photo, crop it, print it, remove it,
+/// see the photos it held before, or edit the frame.
 Future<bool> showFrameActions(
   BuildContext context,
   FrameService service,
@@ -82,6 +83,11 @@ Future<bool> showFrameActions(
               onTap: () => Navigator.pop(context, 'remove-photo'),
             ),
           ListTile(
+            leading: const Icon(Icons.history),
+            title: Text(l10n.photoHistory),
+            onTap: () => Navigator.pop(context, 'history'),
+          ),
+          ListTile(
             leading: const Icon(Icons.edit_outlined),
             title: Text(l10n.editFrame),
             onTap: () => Navigator.pop(context, 'edit'),
@@ -101,6 +107,7 @@ Future<bool> showFrameActions(
         frames: [PrintableFrame(frame, blackAndWhite: blackAndWhite)],
       ).then((_) => false),
     'remove-photo' => removePhoto(context, service, frame),
+    'history' => showPhotoHistory(context, service, frame, blackAndWhite: blackAndWhite),
     'edit' => editFrame(context, service, sets, frame),
     _ => Future.value(false),
   };

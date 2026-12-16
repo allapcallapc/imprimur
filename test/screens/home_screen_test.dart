@@ -307,6 +307,104 @@ void main() {
     expect(find.byKey(const ValueKey('photo-1')), findsNothing);
   });
 
+  group('photo history', () {
+    final older = Uint8List.fromList([...onePixelPng]);
+
+    FakeBackend backendWithHistory() {
+      final backend = FakeBackend(frames: [
+        {'id': 1, 'name': 'Loose', 'photoAssignedAt': '2026-12-10T10:00:00.000Z'},
+      ]);
+      backend.photos[1] = onePixelPng;
+      backend.addHistory(
+        1,
+        older,
+        assignedAt: '2026-11-15T12:00:00.000Z',
+        removedAt: '2026-12-10T10:00:00.000Z',
+        photoCrop: {'zoom': 2.0, 'x': 0.0, 'y': 0.0},
+      );
+      return backend;
+    }
+
+    Future<void> openHistory(WidgetTester tester) async {
+      await tester.tap(find.text('Loose'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('History'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('lists past photos with when they were in the frame, and puts one back', (tester) async {
+      final backend = backendWithHistory();
+      await pumpHome(tester, backend);
+      await openHistory(tester);
+
+      expect(find.text('History: Loose'), findsOneWidget);
+      expect(find.text('Nov 15, 2026 – Dec 10, 2026'), findsOneWidget);
+      expect(backend.requestsTo('GET', '/photo-history/1000/photo'), hasLength(1));
+
+      await tester.tap(find.text('Put back'));
+      await tester.pumpAndSettle();
+
+      expect(backend.requestsTo('POST', '/photo-history/1000/restore'), hasLength(1));
+      expect(backend.frames.single['photoCrop'], {'zoom': 2.0, 'x': 0.0, 'y': 0.0});
+      expect(find.text('Photo put back. The one it replaced is in the history.'), findsOneWidget);
+      // The photo it replaced is listed now, too.
+      expect(find.text('Put back'), findsNWidgets(2));
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      // Home reloaded the frames.
+      expect(backend.requestsTo('GET', '/frames').length, greaterThan(1));
+    });
+
+    testWidgets('deletes a past photo after confirming', (tester) async {
+      final backend = backendWithHistory();
+      await pumpHome(tester, backend);
+      await openHistory(tester);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete this photo for good?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await tester.pumpAndSettle();
+
+      expect(backend.requestsTo('DELETE', '/photo-history/1000'), hasLength(1));
+      expect(backend.history, isEmpty);
+      expect(find.textContaining('No past photos yet'), findsOneWidget);
+    });
+
+    testWidgets('a replaced photo goes into the history', (tester) async {
+      final backend = FakeBackend(frames: [
+        {'id': 1, 'name': 'Loose', 'photoAssignedAt': '2026-12-01T10:00:00.000Z'},
+      ]);
+      backend.photos[1] = onePixelPng;
+      await pumpHome(tester, backend, picker: FakePhotoPicker(Uint8List.fromList([...onePixelPng])));
+      await openHistory(tester);
+      expect(find.textContaining('No past photos yet'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Loose'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Replace photo'));
+      await tester.pumpAndSettle();
+      await openHistory(tester);
+
+      expect(find.text('Put back'), findsOneWidget);
+    });
+
+    testWidgets('in French', (tester) async {
+      await pumpHome(tester, backendWithHistory(), locale: const Locale('fr'));
+      await tester.tap(find.text('Loose'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Historique'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Historique : Loose'), findsOneWidget);
+      expect(find.text('Du 15 nov. 2026 au 10 déc. 2026'), findsOneWidget);
+      expect(find.text('Remettre'), findsOneWidget);
+    });
+  });
+
   testWidgets('shows a snackbar when the upload fails', (tester) async {
     final backend = FakeBackend(frames: [
       {'id': 1, 'name': 'Loose'},
