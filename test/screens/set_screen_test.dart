@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imprimur/models/frame_set.dart';
 import 'package:imprimur/screens/crop_screen.dart';
+import 'package:imprimur/screens/print_screen.dart';
 import 'package:imprimur/screens/set_screen.dart';
 import 'package:imprimur/services/backend_connection.dart';
 import 'package:imprimur/services/frame_service.dart';
@@ -362,6 +363,22 @@ void main() {
 
       expect(find.text('Boom (HTTP 500)'), findsOneWidget);
       expect(coupleGrey, findsNothing);
+    });
+
+    testWidgets('the menu prints the set\'s photos, grey as they show on the wall', (tester) async {
+      await pumpSet(tester, photoWall(setDefault: true));
+
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Print photos'));
+      await tester.pumpAndSettle();
+
+      final screen = tester.widget<PrintScreen>(find.byType(PrintScreen));
+      expect(screen.title, 'Living room wall');
+      // Every frame of the set (those without a photo aren't offered).
+      expect({for (final f in screen.frames) f.frame.name: f.blackAndWhite}, {'Couple': true, 'Dog': false});
+      expect(find.byKey(const ValueKey('print-frame-2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('print-frame-3')), findsOneWidget);
     });
   });
 

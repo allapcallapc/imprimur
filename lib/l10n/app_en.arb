@@ -640,5 +640,106 @@
   "errorFrameChanged": "The frame changed meanwhile. Try again.",
   "@errorFrameChanged": {
     "description": "Backend code \"frame_changed\": another edit of the frame happened at the same time."
+  },
+  "printPhotos": "Print photos",
+  "@printPhotos": {
+    "description": "Set screen menu and print screen title: make a PDF of the photos at their real size."
+  },
+  "printPhoto": "Print photo",
+  "@printPhoto": {
+    "description": "Frame menu: make a PDF of this frame's photo at its real size."
+  },
+  "printPaper": "Paper",
+  "@printPaper": {
+    "description": "Print screen: label of the paper size choice."
+  },
+  "paperLetter": "Letter",
+  "@paperLetter": {
+    "description": "Print screen: US Letter paper (8.5 × 11 in)."
+  },
+  "paperA4": "A4",
+  "@paperA4": {
+    "description": "Print screen: A4 paper."
+  },
+  "paperPerPhoto": "Page per photo",
+  "@paperPerPhoto": {
+    "description": "Print screen: each photo on a page of its own, just large enough (for a print shop)."
+  },
+  "printHint": "Print at 100% (\"Actual size\"), not \"Fit to page\". Before cutting, measure a photo between its cut marks: it should match the size under it. Each photo is 3 mm (⅛ in) larger than its opening on every side, so no white edge shows.",
+  "@printHint": {
+    "description": "Print screen: how to print the PDF so sizes are exact, and how to check them."
+  },
+  "printCutSize": "Printed {size}",
+  "@printCutSize": {
+    "description": "Print screen: the size a photo is printed and cut to (its opening plus a little extra).",
+    "placeholders": {
+      "size": {
+        "type": "String",
+        "example": "4.24 × 6.24 in"
+      }
+    }
+  },
+  "printPpiGood": "{ppi} pixels per inch: sharp.",
+  "@printPpiGood": {
+    "description": "Print screen: the photo has enough pixels for its print size.",
+    "placeholders": {
+      "ppi": {
+        "type": "int"
+      }
+    }
+  },
+  "printPpiLow": "Only {ppi} pixels per inch: it may look blurry.",
+  "@printPpiLow": {
+    "description": "Print screen: warning that the photo has too few pixels for its print size.",
+    "placeholders": {
+      "ppi": {
+        "type": "int"
+      }
+    }
+  },
+  "printOversized": "Too large for {paper}: printed on a page of its own.",
+  "@printOversized": {
+    "description": "Print screen: the photo doesn't fit the chosen paper, either way round.",
+    "placeholders": {
+      "paper": {
+        "type": "String",
+        "example": "Letter"
+      }
+    }
+  },
+  "printNoPhotos": "No photos to print yet. Choose a photo for a frame first.",
+  "@printNoPhotos": {
+    "description": "Print screen: none of the frames has a photo."
+  },
+  "createPdf": "Create PDF ({pages, plural, =1{1 page} other{{pages} pages}})",
+  "@createPdf": {
+    "description": "Print screen button: builds the PDF and opens the share sheet.",
+    "placeholders": {
+      "pages": {
+        "type": "int"
+      }
+    }
+  },
+  "creatingPdf": "Creating the PDF…",
+  "@creatingPdf": {
+    "description": "Print screen: shown while the PDF is built."
+  },
+  "pdfFailed": "Couldn't create the PDF.",
+  "@pdfFailed": {
+    "description": "Print screen: building or sharing the PDF failed for another reason than the network or the backend."
+  },
+  "printLabel": "{name} · {size}",
+  "@printLabel": {
+    "description": "The label printed under each photo in the PDF: the frame's name and the photo's printed size (to check with a ruler).",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Kitchen"
+      },
+      "size": {
+        "type": "String",
+        "example": "4.24 × 6.24 in"
+      }
+    }
   }
 }

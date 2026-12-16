@@ -41,10 +41,17 @@ extension AppLocalizationsHelpers on AppLocalizations {
   /// [frame]'s outer size alone, e.g. "8 × 10 in" (the wall's labels).
   String outerSizeOf(Frame frame) => _size(frame.unit, frame.widthMm, frame.heightMm);
 
-  /// The size [frame]'s photo is printed at: its opening, else the whole
-  /// frame, e.g. "7.5 × 9.5 in".
+  /// The size of [frame]'s photo that shows: its opening, else the whole
+  /// frame, e.g. "7.5 × 9.5 in" (printed a little larger: [printSizeOf]).
   String photoSizeOf(Frame frame) {
     final size = frame.photoSizeMm;
+    return _size(frame.unit, size.width, size.height);
+  }
+
+  /// The size [frame]'s photo is printed and cut to (Frame.printSizeMm),
+  /// e.g. "4.24 × 6.24 in".
+  String printSizeOf(Frame frame) {
+    final size = frame.printSizeMm;
     return _size(frame.unit, size.width, size.height);
   }
 

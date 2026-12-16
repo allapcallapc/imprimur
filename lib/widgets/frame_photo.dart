@@ -144,12 +144,14 @@ class _FramePhotoState extends State<FramePhoto> {
   }
 }
 
-/// Draws a photo in grey: each pixel's brightness as people see it
-/// (Rec. 709 luma), kept as red, green and blue alike.
+/// Draws a photo in grey: each pixel's brightness as people see it, kept as
+/// red, green and blue alike. Weighted as PDF's colour blend weighs it
+/// (0.30 red, 0.59 green, 0.11 blue), so the print (print_sheet.dart) is
+/// the grey the screen shows.
 const greyscale = ColorFilter.matrix(<double>[
-  0.2126, 0.7152, 0.0722, 0, 0, //
-  0.2126, 0.7152, 0.0722, 0, 0, //
-  0.2126, 0.7152, 0.0722, 0, 0, //
+  0.30, 0.59, 0.11, 0, 0, //
+  0.30, 0.59, 0.11, 0, 0, //
+  0.30, 0.59, 0.11, 0, 0, //
   0, 0, 0, 1, 0,
 ]);
 
