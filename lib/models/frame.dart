@@ -217,9 +217,14 @@ class Frame {
   /// and [printBleedMm] more on each side, hidden behind the mat, so a cut
   /// a little off never leaves a gap; without a known opening, the whole
   /// frame.
-  Size get printSizeMm => hasOpening
-      ? Size(openingWidthMm! + 2 * printBleedMm, openingHeightMm! + 2 * printBleedMm)
-      : Size(widthMm, heightMm);
+  Size get printSizeMm {
+    final visible = photoSizeMm;
+    return Size(visible.width + 2 * printBleed, visible.height + 2 * printBleed);
+  }
+
+  /// How far a print reaches past what shows, on each side: [printBleedMm]
+  /// behind a mat, none without a known opening.
+  double get printBleed => hasOpening ? printBleedMm : 0;
 
   factory Frame.fromJson(Map<String, dynamic> json) => Frame(
         id: (json['id'] as num).toInt(),

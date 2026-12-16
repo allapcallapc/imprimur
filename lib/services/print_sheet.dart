@@ -1,20 +1,26 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' show Size;
+import 'dart:ui' show Offset, Rect, Size;
 
+import 'package:archive/archive.dart' show ZLibEncoder;
+import 'package:image/image.dart' as img;
 import 'package:pdf/pdf.dart';
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import '../models/frame.dart';
 import '../models/print_layout.dart';
 
-/// One photo to print: its image file as uploaded ([bytes]), the size it's
-/// cut to ([sizeMm], Frame.printSizeMm), how it's cropped to that shape,
-/// whether in black and white, and the [label] printed under it.
+/// One photo to print: its image file as uploaded ([bytes]), the part that
+/// shows ([visibleMm]: the opening, Frame.photoSizeMm) and how far the
+/// print reaches past it on each side ([bleedMm], Frame.printBleed), how
+/// it's cropped, whether in black and white, and the [label] printed under
+/// it.
 class PrintPhoto {
   const PrintPhoto({
     required this.id,
     required this.bytes,
-    required this.sizeMm,
+    required this.visibleMm,
+    required this.bleedMm,
     required this.crop,
     required this.blackAndWhite,
     required this.label,
@@ -22,10 +28,14 @@ class PrintPhoto {
 
   final int id;
   final Uint8List bytes;
-  final Size sizeMm;
+  final Size visibleMm;
+  final double bleedMm;
   final PhotoCrop crop;
   final bool blackAndWhite;
   final String label;
+
+  /// The size it's cut to (Frame.printSizeMm).
+  Size get sizeMm => Size(visibleMm.width + 2 * bleedMm, visibleMm.height + 2 * bleedMm);
 }
 
 /// What to print, and on which paper - everything [buildPrintPdf] needs,
@@ -46,13 +56,47 @@ const _markLengthMm = 2.5;
 
 const _labelFontSize = 7.0;
 
+/// Where a photo of [photo]'s shape is drawn on its print, from the cut's
+/// top-left corner (in [visible]'s unit): exactly as the screen draws it in
+/// the [visible] opening with [crop], then reaching [bleed] further on every
+/// side. Where the photo has no more to show past an edge of the opening, it's
+/// enlarged (about the opening's centre) and slid - by at most [bleed] - just
+/// enough to cover the whole cut, so the opening shows as close to the
+/// screen as the photo allows.
+Rect photoRectOnPrint(Size photo, Size visible, double bleed, PhotoCrop crop) {
+  final drawn = crop.drawnSize(photo, visible);
+  var rect = Rect.fromLTWH(
+    -(crop.x + 1) / 2 * (drawn.width - visible.width),
+    -(crop.y + 1) / 2 * (drawn.height - visible.height),
+    drawn.width,
+    drawn.height,
+  );
+  final cut = Rect.fromLTRB(-bleed, -bleed, visible.width + bleed, visible.height + bleed);
+  final scale = math.max(1.0, math.max(cut.width / rect.width, cut.height / rect.height));
+  if (scale > 1) {
+    final centre = visible.center(Offset.zero);
+    rect = Rect.fromCenter(
+      center: centre + (rect.center - centre) * scale,
+      width: rect.width * scale,
+      height: rect.height * scale,
+    );
+  }
+  double slide(double start, double end, double cutStart, double cutEnd) =>
+      start > cutStart ? cutStart - start : (end < cutEnd ? cutEnd - end : 0);
+  return rect.shift(Offset(
+    slide(rect.left, rect.right, cut.left, cut.right) + bleed,
+    slide(rect.top, rect.bottom, cut.top, cut.bottom) + bleed,
+  ));
+}
+
 /// A PDF of [request]'s photos at their exact size, laid out on its paper
 /// (see layOut), each cropped as chosen and grey where asked, with cut marks
-/// at its corners and its label under it. Photos are embedded as they are:
-/// a JPEG byte for byte (turned upright by its orientation flag), PNG and
-/// WebP without loss - never shrunk, never re-compressed. Cropping clips the
-/// photo, and black and white is white painted over it with PDF's colour
-/// blend, so the photo itself is never changed either.
+/// at its corners and its label under it. A colour photo is embedded as it
+/// is: a JPEG byte for byte (turned upright by its orientation flag), PNG
+/// and WebP without loss - never shrunk, never re-compressed. A black and
+/// white one is turned grey here, pixel by pixel, without loss either (so
+/// it prints grey on any printer, not only those that know PDF's blend
+/// modes). Cropping clips the photo.
 Future<Uint8List> buildPrintPdf(PrintRequest request) {
   final layout = layOut(
     [for (final photo in request.photos) PrintPiece(photo.id, photo.sizeMm)],
@@ -66,15 +110,48 @@ Future<Uint8List> buildPrintPdf(PrintRequest request) {
       PdfPage(document, pageFormat: PdfPageFormat(size.width * _pointsPerMm, size.height * _pointsPerMm)),
   ];
   final photos = {for (final photo in request.photos) photo.id: photo};
-  // One copy of each image file, however many frames show it (a Uint8List
-  // key is compared by identity, so this costs no hashing of the bytes).
-  final images = <Uint8List, PdfImage>{};
+  // One copy of each image, however many frames show it (a Uint8List key
+  // is compared by identity, so this costs no hashing of the bytes). Built
+  // one at a time, so a grey one's decoded pixels are let go before the next.
+  final colour = <Uint8List, PdfImage>{};
+  final grey = <Uint8List, PdfImage>{};
   for (final placed in layout.placed) {
     final photo = photos[placed.piece.id]!;
-    final image = images.putIfAbsent(photo.bytes, () => PdfImage.file(document, bytes: photo.bytes));
+    final image = photo.blackAndWhite
+        ? grey.putIfAbsent(photo.bytes, () => _greyImage(document, photo.bytes))
+        : colour.putIfAbsent(photo.bytes, () => PdfImage.file(document, bytes: photo.bytes));
     _drawPiece(pages[placed.page].getGraphics(), image, photo, placed, layout.pages[placed.page], font);
   }
   return document.save();
+}
+
+/// The photo in [bytes], upright and grey (each pixel's brightness weighted
+/// as FramePhoto's greyscale weighs it, over white where it's transparent),
+/// as an 8-bit DeviceGray image compressed without loss.
+PdfImage _greyImage(PdfDocument document, Uint8List bytes) {
+  final decoded = img.decodeImage(bytes);
+  if (decoded == null) throw const FormatException('Unable to decode the photo');
+  final photo = img.bakeOrientation(decoded);
+  final pixels = Uint8List(photo.width * photo.height);
+  var i = 0;
+  for (final p in photo) {
+    final grey = 0.30 * p.rNormalized + 0.59 * p.gNormalized + 0.11 * p.bNormalized;
+    final alpha = photo.hasAlpha ? p.aNormalized : 1;
+    pixels[i++] = ((grey * alpha + 1 - alpha) * 255).round().clamp(0, 255);
+  }
+  final compressed = const ZLibEncoder().encodeBytes(pixels);
+  // jpegStream is the package's one way to hand it a stream as it is: its
+  // filter and colour space are then set to what this stream really is.
+  final image = PdfImage.jpegStream(
+    document,
+    width: photo.width,
+    height: photo.height,
+    length: compressed.length,
+    write: (out) => out.putBytes(compressed),
+  );
+  image.params['/Filter'] = const PdfName('/FlateDecode');
+  image.params['/ColorSpace'] = const PdfName('/DeviceGray');
+  return image;
 }
 
 void _drawPiece(
@@ -103,28 +180,18 @@ void _drawPiece(
         : Matrix4.translationValues(left, bottom, 0),
   );
 
-  // The photo, cropped: drawn as the screen draws it (PhotoCrop), clipped
-  // to the cut size.
+  // The photo, cropped as on screen (photoRectOnPrint) and clipped to the
+  // cut.
   graphics.saveContext();
   graphics.drawRect(0, 0, width, height);
   graphics.clipPath();
-  final drawn = photo.crop.drawnSize(
+  final rect = photoRectOnPrint(
     Size(image.width.toDouble(), image.height.toDouble()),
-    Size(width, height),
+    photo.visibleMm,
+    photo.bleedMm,
+    photo.crop,
   );
-  final overflowLeft = (photo.crop.x + 1) / 2 * (drawn.width - width);
-  final overflowTop = (photo.crop.y + 1) / 2 * (drawn.height - height);
-  graphics.drawImage(image, -overflowLeft, height + overflowTop - drawn.height, drawn.width, drawn.height);
-  if (photo.blackAndWhite) {
-    // White painted over the photo with the "color" blend keeps the photo's
-    // luminosity and takes white's colour (none): grey. Filling past the cut
-    // (it's clipped anyway) covers the edge pixels fully - a luminosity blend
-    // of the image itself left a coloured row there in some renderers.
-    graphics.setGraphicState(const PdfGraphicState(blendMode: PdfBlendMode.color));
-    graphics.setFillColor(PdfColors.white);
-    graphics.drawRect(-1, -1, width + 2, height + 2);
-    graphics.fillPath();
-  }
+  graphics.drawImage(image, rect.left * pt, height - rect.bottom * pt, rect.width * pt, rect.height * pt);
   graphics.restoreContext();
 
   // Cut marks: at each corner, a short line along each edge, outside it.

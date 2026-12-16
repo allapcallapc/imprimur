@@ -111,7 +111,8 @@ class _PrintScreenState extends State<PrintScreen> {
             PrintPhoto(
               id: f.frame.id,
               bytes: photos[i].bytes,
-              sizeMm: f.frame.printSizeMm,
+              visibleMm: f.frame.photoSizeMm,
+              bleedMm: f.frame.printBleed,
               crop: f.frame.crop,
               blackAndWhite: f.blackAndWhite,
               label: l10n.printLabel(f.frame.name, l10n.printSizeOf(f.frame)),
@@ -229,7 +230,10 @@ class _PrintScreenState extends State<PrintScreen> {
             builder: (context, snapshot) {
               final pixels = snapshot.data;
               if (pixels == null) return const SizedBox.shrink();
-              final ppi = frame.crop.pixelsPerInch(pixels, frame.printSizeMm).floor();
+              // As printed: a little larger than on screen when the photo
+              // has to reach into the extra edge.
+              final printed = photoRectOnPrint(pixels, frame.photoSizeMm, frame.printBleed, frame.crop);
+              final ppi = (pixels.width / printed.width * 25.4).floor();
               final sharp = ppi >= minSharpPixelsPerInch;
               return Text(
                 sharp ? l10n.printPpiGood(ppi) : l10n.printPpiLow(ppi),

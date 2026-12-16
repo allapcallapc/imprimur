@@ -22,7 +22,8 @@ PrintPhoto piece(int id, Uint8List bytes, {double inchesWide = 4, double inchesH
     PrintPhoto(
       id: id,
       bytes: bytes,
-      sizeMm: Size(inchesWide * 25.4, inchesHigh * 25.4),
+      visibleMm: Size(inchesWide * 25.4, inchesHigh * 25.4),
+      bleedMm: 0,
       crop: PhotoCrop.centred,
       blackAndWhite: grey,
       label: 'Frame $id — 4 × 6 in',
@@ -75,14 +76,36 @@ void main() {
     expect(occurrences(pdf, jpeg), 1);
   });
 
-  test('draws black and white with the colour blend, and only when asked', () async {
-    Future<String> build({required bool grey}) async => text(await buildPrintPdf(PrintRequest(
+  test('embeds a black and white photo grey, losslessly, and the original only for colour', () async {
+    final jpeg = photo(80, 60);
+    Future<Uint8List> build({required bool grey}) => buildPrintPdf(PrintRequest(
           title: 'Grey',
           paper: PaperSize.a4,
-          photos: [piece(1, photo(40, 40, png: true), grey: grey)],
-        )));
-    expect(await build(grey: true), contains('/BM/Color'));
-    expect(await build(grey: false), isNot(contains('/BM')));
+          photos: [piece(1, jpeg, grey: grey)],
+        ));
+    final grey = await build(grey: true);
+    expect(text(grey), contains('/ColorSpace/DeviceGray'));
+    expect(text(grey), contains('/Filter/FlateDecode'));
+    expect(text(grey), isNot(contains('/DCTDecode')));
+    expect(occurrences(grey, jpeg), 0);
+    // No blend modes: it prints grey on any printer.
+    expect(text(grey), isNot(contains('/BM')));
+
+    final colour = await build(grey: false);
+    expect(occurrences(colour, jpeg), 1);
+    expect(text(colour), isNot(contains('/DeviceGray')));
+  });
+
+  test('turns a black and white photo upright by its orientation flag', () async {
+    // 80 × 60 pixels as stored, flagged "turn a quarter turn clockwise".
+    final image = img.decodeJpg(photo(80, 60))!..exif.imageIfd.orientation = 6;
+    final pdf = await buildPrintPdf(PrintRequest(
+      title: 'Turned',
+      paper: PaperSize.a4,
+      photos: [piece(1, img.encodeJpg(image), grey: true)],
+    ));
+    expect(text(pdf), contains('/Width 60'));
+    expect(text(pdf), contains('/Height 80'));
   });
 
   test('a page per photo, each just large enough', () async {
@@ -106,5 +129,57 @@ void main() {
   test('builds an empty PDF from nothing', () async {
     final pdf = await buildPrintPdf(const PrintRequest(title: 'None', paper: PaperSize.letter, photos: []));
     expect(text(pdf), startsWith('%PDF'));
+  });
+
+  group('photoRectOnPrint', () {
+    void expectRect(Rect actual, Rect expected) {
+      expect(actual.left, closeTo(expected.left, 1e-9));
+      expect(actual.top, closeTo(expected.top, 1e-9));
+      expect(actual.width, closeTo(expected.width, 1e-9));
+      expect(actual.height, closeTo(expected.height, 1e-9));
+    }
+
+    test('draws the opening as the screen does, the photo reaching past it into the bleed', () {
+      // Zoomed in: there's photo to spare on every side.
+      final rect = photoRectOnPrint(const Size(1000, 1000), const Size(100, 100), 3, const PhotoCrop(zoom: 2, x: 0, y: 0));
+      // On screen: 200 × 200 from (-50, -50) in the opening. The cut starts
+      // 3 earlier on each side.
+      expectRect(rect, const Rect.fromLTWH(-47, -47, 200, 200));
+    });
+
+    test('slides the photo by no more than the bleed where it has no more to show', () {
+      // Kept at its top-left corner, zoomed a little: the photo starts right
+      // at the opening's top-left, so it slides 3 up and left to fill the cut.
+      final rect = photoRectOnPrint(const Size(200, 300), const Size(100, 150), 3, const PhotoCrop(zoom: 1.2, x: -1, y: -1));
+      expectRect(rect, const Rect.fromLTWH(0, 0, 120, 180));
+    });
+
+    test('enlarges the photo just enough when it\'s exactly the opening\'s shape', () {
+      final rect = photoRectOnPrint(const Size(200, 300), const Size(100, 150), 3, PhotoCrop.centred);
+      // 6% larger, so its 100 wide covers the 106 of the cut (and its 150
+      // high grows to 159, more than the 156 needed).
+      expectRect(rect, const Rect.fromLTWH(0, -1.5, 106, 159));
+    });
+
+    test('without bleed, is exactly the screen\'s crop', () {
+      final rect = photoRectOnPrint(const Size(3000, 2000), const Size(100, 100), 0, const PhotoCrop(zoom: 1, x: 1, y: 0));
+      expectRect(rect, const Rect.fromLTWH(-50, 0, 150, 100));
+    });
+
+    test('always covers the whole cut', () {
+      for (final photoSize in const [Size(4000, 3000), Size(3000, 4000), Size(1000, 1000)]) {
+        for (final x in const [-1.0, -0.3, 0.0, 1.0]) {
+          for (final zoom in const [1.0, 1.04, 3.0]) {
+            final rect = photoRectOnPrint(photoSize, const Size(101.6, 152.4), 3, PhotoCrop(zoom: zoom, x: x, y: -x));
+            expect(rect.left, lessThanOrEqualTo(1e-9));
+            expect(rect.top, lessThanOrEqualTo(1e-9));
+            expect(rect.right, greaterThanOrEqualTo(107.6 - 1e-9));
+            expect(rect.bottom, greaterThanOrEqualTo(158.4 - 1e-9));
+            // Never stretched.
+            expect(rect.width / rect.height, closeTo(photoSize.width / photoSize.height, 1e-9));
+          }
+        }
+      }
+    });
   });
 }
