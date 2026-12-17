@@ -197,10 +197,6 @@
   "@deleteSet": {
     "description": "Set menu item."
   },
-  "blackAndWhitePhotos": "Black and white photos",
-  "@blackAndWhitePhotos": {
-    "description": "Set screen menu: checkbox making the set's photos black and white by default (a frame can override it)."
-  },
   "deleteSetMessage": "Its frames are kept, without a set.",
   "@deleteSetMessage": {
     "description": "Explains deleting a set."
@@ -213,9 +209,9 @@
   "@setEmpty": {
     "description": "A set with no frames."
   },
-  "setHint": "Drag a frame to place it like on your wall. Tap it to give it a photo or edit it.",
+  "setHint": "Drag to place a frame, tap it for its photo.",
   "@setHint": {
-    "description": "Help above the wall."
+    "description": "Set screen: one-line hint above the wall, shown until a frame has been dragged once."
   },
   "enterName": "Enter a name",
   "@enterName": {
@@ -903,5 +899,21 @@
         "example": "2026"
       }
     }
+  },
+  "printChip": "Print",
+  "@printChip": {
+    "description": "Set screen chip: opens the print screen for the set's photos."
+  },
+  "blackAndWhiteChip": "B&W",
+  "@blackAndWhiteChip": {
+    "description": "Set screen chip (on/off), short to fit a phone's width: the set's photos in black and white by default. Its tooltip is blackAndWhitePhotos."
+  },
+  "editSetTooltip": "Rename or delete the set",
+  "@editSetTooltip": {
+    "description": "Tooltip of the set's name in the set screen's title bar: tapping it opens the rename dialog, which can also delete the set."
+  },
+  "blackAndWhitePhotos": "Black and white photos",
+  "@blackAndWhitePhotos": {
+    "description": "Tooltip of the set screen's B&W chip: the set's photos in black and white by default."
   }
 }

@@ -5,6 +5,7 @@ import '../models/frame.dart';
 import '../models/frame_set.dart';
 import '../models/photo_history.dart';
 import '../services/frame_service.dart';
+import '../services/hint_store.dart';
 import '../services/photo_picker.dart';
 import '../widgets/frame_photo.dart';
 import '../widgets/name_dialog.dart';
@@ -15,9 +16,10 @@ import 'print_screen.dart';
 
 /// One set, drawn to scale like it hangs on the wall, with each frame's
 /// photo. Drag a frame to move it (saved on release), tap it to give it a
-/// photo or edit it, + to add a new or existing frame. The menu prints the
-/// set's photos, shows its history (the wall at each photo change),
-/// renames the set, makes its photos black and white, or deletes it.
+/// photo or edit it, + to add a new or existing frame. Chips under the
+/// title print the set's photos, show its history (the wall at each photo
+/// change) and make its photos black and white; tapping its name renames
+/// or deletes it.
 class SetScreen extends StatefulWidget {
   const SetScreen({
     super.key,
@@ -25,6 +27,7 @@ class SetScreen extends StatefulWidget {
     required this.set,
     required this.sets,
     this.photoPicker = const PhotoPicker(),
+    this.hints = const HintStore(),
   });
 
   final FrameService service;
@@ -35,6 +38,9 @@ class SetScreen extends StatefulWidget {
 
   /// Picks a frame's photo from the gallery - a fake one in tests.
   final PhotoPicker photoPicker;
+
+  /// Remembers when the "drag to place a frame" hint is no longer needed.
+  final HintStore hints;
 
   @override
   State<SetScreen> createState() => _SetScreenState();
@@ -66,10 +72,25 @@ class _SetScreenState extends State<SetScreen> {
           if (f.setId == null) f,
       ];
 
+  /// Whether the "drag to place a frame" hint shows: until a frame was
+  /// dragged once (on this device). Hidden until that's known, so it
+  /// doesn't flash.
+  bool _showHint = false;
+
+  /// Whether a frame was moved since this screen opened: then the hint is
+  /// done with, whatever the saved flag (maybe still being read) says.
+  bool _moved = false;
+
+  /// Whether the set's history is being loaded: the History chip waits.
+  bool _loadingHistory = false;
+
   @override
   void initState() {
     super.initState();
     _load();
+    widget.hints.setHintDone().then((done) {
+      if (mounted && !done && !_moved) setState(() => _showHint = true);
+    });
   }
 
   Future<void> _load() async {
@@ -104,6 +125,12 @@ class _SetScreenState extends State<SetScreen> {
       context,
       () => _service.moveFrame(frame.id, xMm, yMm),
     );
+    if (saved && !_moved) {
+      // They know how now.
+      _moved = true;
+      widget.hints.doneWithSetHint();
+      if (_showHint && mounted) setState(() => _showHint = false);
+    }
     if (!saved && mounted) {
       setState(() {
         _frames = [
@@ -116,12 +143,16 @@ class _SetScreenState extends State<SetScreen> {
   /// Shows the set's history: the wall read-only, at each time a photo
   /// changed (the latest first), until "Back to today".
   Future<void> _showHistory() async {
+    if (_loadingHistory) return;
+    setState(() => _loadingHistory = true);
     List<PhotoHistoryEntry> history = const [];
     final loaded = await runWithSnackbar(
       context,
       () async => history = await _service.photoHistory(setId: _set.id),
     );
-    if (!loaded || !mounted) return;
+    if (!mounted) return;
+    setState(() => _loadingHistory = false);
+    if (!loaded) return;
     final events = wallEvents(_inSet, history);
     if (events.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -218,14 +249,21 @@ class _SetScreenState extends State<SetScreen> {
     if (changed) await _load();
   }
 
-  Future<void> _rename() async {
-    final name = await showNameDialog(
+  /// Renames the set, or deletes it (the dialog's Delete button, then a
+  /// confirmation).
+  Future<void> _editSet() async {
+    final l10n = context.l10n;
+    final result = await showRenameOrDeleteDialog(
       context,
-      title: context.l10n.renameSet,
-      confirmLabel: context.l10n.save,
+      title: l10n.renameSet,
+      confirmLabel: l10n.save,
+      deleteLabel: l10n.deleteSet,
       initialName: _set.name,
     );
-    if (name == null || !mounted) return;
+    if (result == null || !mounted) return;
+    if (result.delete) return _delete();
+    final name = result.name;
+    if (name == null || name == _set.name) return;
     try {
       final renamed = await _service.renameSet(_set.id, name);
       if (!mounted) return;
@@ -237,7 +275,7 @@ class _SetScreenState extends State<SetScreen> {
   }
 
   /// Whether a change of the set's black-and-white default is being saved:
-  /// the menu item waits for it, so two quick taps can't both send the same
+  /// the chip waits for it, so two quick taps can't both send the same
   /// value.
   bool _savingBlackAndWhite = false;
 
@@ -247,7 +285,7 @@ class _SetScreenState extends State<SetScreen> {
   Future<void> _toggleBlackAndWhite() async {
     if (_savingBlackAndWhite) return;
     final before = _set;
-    _savingBlackAndWhite = true;
+    setState(() => _savingBlackAndWhite = true);
     _replaceSet(FrameSet(id: before.id, name: before.name, blackAndWhite: !before.blackAndWhite));
     try {
       final saved = await _service.setBlackAndWhite(before.id, !before.blackAndWhite);
@@ -257,7 +295,11 @@ class _SetScreenState extends State<SetScreen> {
       _replaceSet(before);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.describeError(e))));
     } finally {
-      _savingBlackAndWhite = false;
+      if (mounted) {
+        setState(() => _savingBlackAndWhite = false);
+      } else {
+        _savingBlackAndWhite = false;
+      }
     }
   }
 
@@ -284,38 +326,27 @@ class _SetScreenState extends State<SetScreen> {
     final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_set.name),
-        actions: [
-          PopupMenuButton<String>(
-            onSelected: (value) {
-              if (value == 'print') _print();
-              if (value == 'history') _showHistory();
-              if (value == 'rename') _rename();
-              if (value == 'black-and-white') _toggleBlackAndWhite();
-              if (value == 'delete') _delete();
-            },
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                value: 'print',
-                enabled: !_loading && _error == null && _timeline == null,
-                child: Text(l10n.printPhotos),
+        title: Tooltip(
+          message: l10n.editSetTooltip,
+          child: InkWell(
+            key: const ValueKey('set-name'),
+            // Not from the read-only history.
+            onTap: _timeline != null ? null : _editSet,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(child: Text(_set.name, overflow: TextOverflow.ellipsis)),
+                  const SizedBox(width: 8),
+                  const Icon(Icons.edit_outlined, size: 20),
+                ],
               ),
-              PopupMenuItem(
-                value: 'history',
-                enabled: !_loading && _error == null && _inSet.isNotEmpty && _timeline == null,
-                child: Text(l10n.setHistory),
-              ),
-              PopupMenuItem(value: 'rename', child: Text(l10n.renameSet)),
-              CheckedPopupMenuItem(
-                value: 'black-and-white',
-                checked: _set.blackAndWhite,
-                enabled: !_savingBlackAndWhite,
-                child: Text(l10n.blackAndWhitePhotos),
-              ),
-              PopupMenuItem(value: 'delete', child: Text(l10n.deleteSet)),
-            ],
+            ),
           ),
-        ],
+        ),
+        bottom: _timeline != null ? null : _buildChips(),
       ),
       floatingActionButton: _timeline != null ? null : FloatingActionButton(
         onPressed: _loading || _error != null ? null : _add,
@@ -323,6 +354,45 @@ class _SetScreenState extends State<SetScreen> {
         child: const Icon(Icons.add),
       ),
       body: _buildBody(),
+    );
+  }
+
+  /// What can be done with the set, always in view: print, history, black
+  /// and white.
+  PreferredSizeWidget _buildChips() {
+    final l10n = context.l10n;
+    final ready = !_loading && _error == null;
+    return PreferredSize(
+      preferredSize: const Size.fromHeight(52),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: Row(
+          children: [
+            ActionChip(
+              avatar: const Icon(Icons.print_outlined),
+              label: Text(l10n.printChip),
+              onPressed: ready ? _print : null,
+            ),
+            const SizedBox(width: 8),
+            ActionChip(
+              avatar: const Icon(Icons.history),
+              label: Text(l10n.setHistory),
+              onPressed: ready && _inSet.isNotEmpty && !_loadingHistory ? _showHistory : null,
+            ),
+            const SizedBox(width: 8),
+            FilterChip(
+              avatar: const Icon(Icons.filter_b_and_w_outlined),
+              tooltip: l10n.blackAndWhitePhotos,
+              label: Text(l10n.blackAndWhiteChip),
+              selected: _set.blackAndWhite,
+              // Off while a change is saved, so two quick taps can't both
+              // send the same value.
+              onSelected: _savingBlackAndWhite ? null : (_) => _toggleBlackAndWhite(),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -422,13 +492,14 @@ class _SetScreenState extends State<SetScreen> {
     }
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Text(
-            l10n.setHint,
-            textAlign: TextAlign.center,
+        if (_showHint)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Text(
+              l10n.setHint,
+              textAlign: TextAlign.center,
+            ),
           ),
-        ),
         Expanded(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 88),

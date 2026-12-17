@@ -149,6 +149,13 @@ a least-recently-used cache capped at about 64 MB, and `FramePhoto`
 requests a photo once per photo, not on every rebuild (the wall rebuilds
 on every drag movement), decoding it only as large as it's drawn.
 
+The set screen has no ⋮ menu: chips under its title (**Print**,
+**History**, **B&W**, an on/off chip) are always in view, and tapping the
+set's name (with a ✎) opens a rename dialog that also has **Delete set**
+(confirmed). A one-line hint above the wall shows until a frame has been
+dragged once, then never again on that device (`HintStore`,
+`lib/services/hint_store.dart`, in secure storage like the language).
+
 In the app, tapping a frame (home list or set wall) opens its menu
 (`showFrameActions` in `lib/screens/frame_actions.dart`): choose/replace
 the photo from the gallery (`lib/services/photo_picker.dart`, full
@@ -175,7 +182,7 @@ which must come with the `photoAssignedAt` of the photo it was made for
 ### Black and white
 
 A set has a default (`blackAndWhite`, false: colour - migration 0006),
-switched from the set screen's menu, and a frame can override it
+switched from the set screen's **B&W** chip, and a frame can override it
 (`blackAndWhite` true or false, or null to follow its set; colour for a
 frame in no set), from the frame dialog's **Photo** choice.
 `Frame.showsBlackAndWhite(setDefault:)` combines them, and `FramePhoto`
@@ -187,7 +194,7 @@ colour loses nothing. `PATCH /sets/:id` now takes `name` and/or
 
 ### Printing: an exact-size PDF
 
-The set screen's menu (**Print photos**) and a frame's menu (**Print
+The set screen's **Print** chip and a frame's menu (**Print
 photo**) open the print screen (`lib/screens/print_screen.dart`): tick the
 photos, choose Letter (the default), A4 or a page per photo (for a print
 shop), and **Create PDF** builds it in the background (`compute`) and hands
@@ -237,8 +244,8 @@ are 404 `history_not_found`.
 
 In the app, a frame's menu has **History** (`lib/screens/photo_history_screen.dart`):
 each past photo, cropped and grey as the frame shows it, with its dates,
-**Put back** and **Delete** (confirmed). The set screen's menu has
-**History**: a timeline under the wall (`lib/widgets/wall_timeline.dart`)
+**Put back** and **Delete** (confirmed). The set screen's **History**
+chip opens a timeline under the wall (`lib/widgets/wall_timeline.dart`)
 with a stop each time a photo in the set changed (`wallEvents` in
 `lib/models/photo_history.dart`: added, replaced or removed - changes
 within 2 seconds are one stop, as a replacement's archive and new photo
