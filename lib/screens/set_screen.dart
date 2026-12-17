@@ -77,12 +77,19 @@ class _SetScreenState extends State<SetScreen> {
   /// doesn't flash.
   bool _showHint = false;
 
+  /// Whether a frame was moved since this screen opened: then the hint is
+  /// done with, whatever the saved flag (maybe still being read) says.
+  bool _moved = false;
+
+  /// Whether the set's history is being loaded: the History chip waits.
+  bool _loadingHistory = false;
+
   @override
   void initState() {
     super.initState();
     _load();
     widget.hints.setHintDone().then((done) {
-      if (mounted && !done) setState(() => _showHint = true);
+      if (mounted && !done && !_moved) setState(() => _showHint = true);
     });
   }
 
@@ -118,10 +125,11 @@ class _SetScreenState extends State<SetScreen> {
       context,
       () => _service.moveFrame(frame.id, xMm, yMm),
     );
-    if (saved && _showHint && mounted) {
+    if (saved && !_moved) {
       // They know how now.
-      setState(() => _showHint = false);
+      _moved = true;
       widget.hints.doneWithSetHint();
+      if (_showHint && mounted) setState(() => _showHint = false);
     }
     if (!saved && mounted) {
       setState(() {
@@ -135,12 +143,16 @@ class _SetScreenState extends State<SetScreen> {
   /// Shows the set's history: the wall read-only, at each time a photo
   /// changed (the latest first), until "Back to today".
   Future<void> _showHistory() async {
+    if (_loadingHistory) return;
+    setState(() => _loadingHistory = true);
     List<PhotoHistoryEntry> history = const [];
     final loaded = await runWithSnackbar(
       context,
       () async => history = await _service.photoHistory(setId: _set.id),
     );
-    if (!loaded || !mounted) return;
+    if (!mounted) return;
+    setState(() => _loadingHistory = false);
+    if (!loaded) return;
     final events = wallEvents(_inSet, history);
     if (events.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -273,7 +285,7 @@ class _SetScreenState extends State<SetScreen> {
   Future<void> _toggleBlackAndWhite() async {
     if (_savingBlackAndWhite) return;
     final before = _set;
-    _savingBlackAndWhite = true;
+    setState(() => _savingBlackAndWhite = true);
     _replaceSet(FrameSet(id: before.id, name: before.name, blackAndWhite: !before.blackAndWhite));
     try {
       final saved = await _service.setBlackAndWhite(before.id, !before.blackAndWhite);
@@ -283,7 +295,11 @@ class _SetScreenState extends State<SetScreen> {
       _replaceSet(before);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.describeError(e))));
     } finally {
-      _savingBlackAndWhite = false;
+      if (mounted) {
+        setState(() => _savingBlackAndWhite = false);
+      } else {
+        _savingBlackAndWhite = false;
+      }
     }
   }
 
@@ -314,7 +330,8 @@ class _SetScreenState extends State<SetScreen> {
           message: l10n.editSetTooltip,
           child: InkWell(
             key: const ValueKey('set-name'),
-            onTap: _editSet,
+            // Not from the read-only history.
+            onTap: _timeline != null ? null : _editSet,
             borderRadius: BorderRadius.circular(8),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -361,7 +378,7 @@ class _SetScreenState extends State<SetScreen> {
             ActionChip(
               avatar: const Icon(Icons.history),
               label: Text(l10n.setHistory),
-              onPressed: ready && _inSet.isNotEmpty ? _showHistory : null,
+              onPressed: ready && _inSet.isNotEmpty && !_loadingHistory ? _showHistory : null,
             ),
             const SizedBox(width: 8),
             FilterChip(
@@ -369,7 +386,9 @@ class _SetScreenState extends State<SetScreen> {
               tooltip: l10n.blackAndWhitePhotos,
               label: Text(l10n.blackAndWhiteChip),
               selected: _set.blackAndWhite,
-              onSelected: (_) => _toggleBlackAndWhite(),
+              // Off while a change is saved, so two quick taps can't both
+              // send the same value.
+              onSelected: _savingBlackAndWhite ? null : (_) => _toggleBlackAndWhite(),
             ),
           ],
         ),

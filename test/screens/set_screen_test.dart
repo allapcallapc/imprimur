@@ -11,6 +11,7 @@ import 'package:imprimur/screens/print_screen.dart';
 import 'package:imprimur/screens/set_screen.dart';
 import 'package:imprimur/services/backend_connection.dart';
 import 'package:imprimur/services/frame_service.dart';
+import 'package:imprimur/services/hint_store.dart';
 import 'package:imprimur/widgets/frame_photo.dart';
 
 import '../support/fake_backend.dart';
@@ -142,6 +143,34 @@ void main() {
     await tester.tap(find.byTooltip('Renommer ou supprimer la composition'));
     await tester.pumpAndSettle();
     expect(find.text('Supprimer la composition'), findsOneWidget);
+  });
+
+  testWidgets('a drag before the saved hint flag is read hides the hint for good', (tester) async {
+    final hints = _SlowHints();
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    final connection = BackendConnection();
+    await connection.loadStored();
+    await connection.connect(url: 'https://example.com', passphrase: 'letmein');
+    final backend = backendWithFrames();
+    await tester.pumpWidget(localizedApp(
+      home: SetScreen(
+        service: FrameService(connection: connection, httpClient: backend.client),
+        set: set,
+        sets: const [set],
+        hints: hints,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.text('Dog'), const Offset(0, 40));
+    await tester.pumpAndSettle();
+    hints.read.complete(false);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Drag to place a frame, tap it for its photo.'), findsNothing);
+    expect(hints.saved, isTrue);
   });
 
   testWidgets('History is off for a set without frames', (tester) async {
@@ -376,7 +405,8 @@ void main() {
       expect(coupleGrey, findsOneWidget);
       expect(chipOn(tester), isTrue);
 
-      // A second tap while saving does nothing.
+      // Off until it's saved.
+      expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'B&W')).onSelected, isNull);
       await toggle(tester);
       expect(chipOn(tester), isTrue);
 
@@ -385,6 +415,7 @@ void main() {
       expect(backend.requestsTo('PATCH', '/sets/1'), hasLength(1));
       expect(backend.sets.first['blackAndWhite'], isTrue);
       expect(coupleGrey, findsOneWidget);
+      expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'B&W')).onSelected, isNotNull);
     });
 
     testWidgets('a failed change says so and leaves the photos as they were', (tester) async {
@@ -481,10 +512,33 @@ void main() {
       expect(find.byKey(const ValueKey('photo-3')), findsNothing);
       expect(find.text('Dog'), findsOneWidget);
 
+      // No renaming or deleting from the history.
+      await tester.tap(find.byKey(const ValueKey('set-name')));
+      await tester.pumpAndSettle();
+      expect(find.text('Rename set'), findsNothing);
+
       await tester.tap(find.text('Back to today'));
       await tester.pumpAndSettle();
       expect(find.textContaining(' · '), findsNothing);
       expect(find.byType(FloatingActionButton), findsOneWidget);
+    });
+
+    testWidgets('a second tap while it loads loads it once', (tester) async {
+      final backend = backendWithChanges();
+      await pumpSet(tester, backend);
+      final reply = Completer<void>();
+      backend.hold = reply.future;
+
+      await tester.tap(find.widgetWithText(ActionChip, 'History'));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ActionChip, 'History'));
+      await tester.pump();
+      reply.complete();
+      backend.hold = null;
+      await tester.pumpAndSettle();
+
+      expect(backend.requestsTo('GET', '/photo-history'), hasLength(1));
+      expect(find.text('Dec 10, 2026 · Couple: photo replaced'), findsOneWidget);
     });
 
     testWidgets('says so when no photo has changed yet', (tester) async {
@@ -525,4 +579,16 @@ void main() {
 
     expect(find.text('Couple'), findsOneWidget);
   });
+}
+
+/// A HintStore whose saved flag is read only when [read] completes.
+class _SlowHints extends HintStore {
+  final read = Completer<bool>();
+  bool saved = false;
+
+  @override
+  Future<bool> setHintDone() => read.future;
+
+  @override
+  Future<void> doneWithSetHint() async => saved = true;
 }
