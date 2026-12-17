@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/allapcallapc/imprimur/compare/v0.6.0...v0.7.0) (2026-12-17)
+
+
+### Features
+
+* set actions as chips instead of a menu ([#20](https://github.com/allapcallapc/imprimur/issues/20)) ([0fd4228](https://github.com/allapcallapc/imprimur/commit/0fd422813ffc74ba8069551b9b8e42a36470a7f6))
+
 ## [0.6.0](https://github.com/allapcallapc/imprimur/compare/v0.5.0...v0.6.0) (2026-12-16)
 
 
