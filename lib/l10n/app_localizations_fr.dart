@@ -156,9 +156,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get deleteSet => 'Supprimer la composition';
 
   @override
-  String get blackAndWhitePhotos => 'Photos en noir et blanc';
-
-  @override
   String get deleteSetMessage => 'Ses cadres sont conservés, hors composition.';
 
   @override
@@ -170,7 +167,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get setHint =>
-      'Faites glisser un cadre pour le placer comme sur votre mur. Touchez-le pour lui donner une photo ou le modifier.';
+      'Glissez un cadre pour le placer, touchez-le pour sa photo.';
 
   @override
   String get enterName => 'Entrez un nom';
@@ -637,4 +634,16 @@ class AppLocalizationsFr extends AppLocalizations {
   String semester(String from, String to, String year) {
     return '$from–$to $year';
   }
+
+  @override
+  String get printChip => 'Imprimer';
+
+  @override
+  String get blackAndWhiteChip => 'N&B';
+
+  @override
+  String get editSetTooltip => 'Renommer ou supprimer la composition';
+
+  @override
+  String get blackAndWhitePhotos => 'Photos en noir et blanc';
 }

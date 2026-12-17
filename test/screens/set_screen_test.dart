@@ -28,7 +28,7 @@ void main() {
 
   /// Pumps a home page with a button that opens the set screen, so popping
   /// the set screen has somewhere to go back to.
-  Future<void> pumpSet(WidgetTester tester, FakeBackend backend) async {
+  Future<void> pumpSet(WidgetTester tester, FakeBackend backend, {Locale locale = const Locale('en')}) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.5;
     addTearDown(tester.view.reset);
@@ -40,6 +40,7 @@ void main() {
         backend.sets.where((s) => s['id'] == set.id).map(FrameSet.fromJson).firstOrNull ?? set;
     await tester.pumpWidget(
       localizedApp(
+        locale: locale,
         home: Builder(
           builder: (context) => Scaffold(
             body: TextButton(
@@ -111,6 +112,42 @@ void main() {
     // WallLayout's minimum), so it stops where its bottom edge meets the
     // wall's: 600 - 250 = 350 mm.
     expect(body['yMm'], closeTo(350, 0.001));
+  });
+
+  testWidgets('the hint shows until a frame is dragged, then never again', (tester) async {
+    const hint = 'Drag to place a frame, tap it for its photo.';
+    await pumpSet(tester, backendWithFrames());
+    expect(find.text(hint), findsOneWidget);
+
+    await tester.drag(find.text('Dog'), const Offset(0, 40));
+    await tester.pumpAndSettle();
+    expect(find.text(hint), findsNothing);
+
+    // Kept on the device: a set opened again doesn't show it.
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dog'), findsOneWidget);
+    expect(find.text(hint), findsNothing);
+  });
+
+  testWidgets('in French: the chips, the hint and the name\'s dialog', (tester) async {
+    await pumpSet(tester, backendWithFrames(), locale: const Locale('fr'));
+
+    expect(find.widgetWithText(ActionChip, 'Imprimer'), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'Historique'), findsOneWidget);
+    expect(find.widgetWithText(FilterChip, 'N&B'), findsOneWidget);
+    expect(find.text('Glissez un cadre pour le placer, touchez-le pour sa photo.'), findsOneWidget);
+    await tester.tap(find.byTooltip('Renommer ou supprimer la composition'));
+    await tester.pumpAndSettle();
+    expect(find.text('Supprimer la composition'), findsOneWidget);
+  });
+
+  testWidgets('History is off for a set without frames', (tester) async {
+    await pumpSet(tester, FakeBackend(sets: [{'id': 1, 'name': 'Living room wall'}]));
+    expect(tester.widget<ActionChip>(find.widgetWithText(ActionChip, 'History')).onPressed, isNull);
+    expect(tester.widget<ActionChip>(find.widgetWithText(ActionChip, 'Print')).onPressed, isNotNull);
   });
 
   testWidgets('puts a frame back when saving its move fails', (tester) async {
@@ -246,14 +283,13 @@ void main() {
     expect(find.textContaining('opening'), findsNothing);
   });
 
-  testWidgets('renames the set', (tester) async {
+  testWidgets('tapping the set\'s name renames it', (tester) async {
     final backend = backendWithFrames();
     await pumpSet(tester, backend);
 
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.tap(find.byTooltip('Rename or delete the set'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Rename set'));
-    await tester.pumpAndSettle();
+    expect(find.text('Rename set'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Gallery');
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
@@ -280,11 +316,12 @@ void main() {
     final dogGrey = greyPhoto(3);
 
     Future<void> toggle(WidgetTester tester) async {
-      await tester.tap(find.byType(PopupMenuButton<String>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Black and white photos'));
+      await tester.tap(find.widgetWithText(FilterChip, 'B&W'));
       await tester.pumpAndSettle();
     }
+
+    bool chipOn(WidgetTester tester) =>
+        tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'B&W')).selected;
 
     testWidgets('the set\'s default turns its photos grey, except a frame that chose colour', (tester) async {
       final backend = photoWall();
@@ -299,15 +336,10 @@ void main() {
       expect(coupleGrey, findsOneWidget);
       expect(dogGrey, findsNothing);
 
-      // The menu shows it checked; choosing it again goes back to colour.
-      await tester.tap(find.byType(PopupMenuButton<String>));
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<CheckedPopupMenuItem<String>>(find.byType(CheckedPopupMenuItem<String>)).checked,
-        isTrue,
-      );
-      await tester.tap(find.text('Black and white photos'));
-      await tester.pumpAndSettle();
+      // The chip shows it on; tapping it again goes back to colour.
+      expect(chipOn(tester), isTrue);
+      await toggle(tester);
+      expect(chipOn(tester), isFalse);
       expect(backend.sets.first['blackAndWhite'], isFalse);
       expect(coupleGrey, findsNothing);
     });
@@ -333,22 +365,20 @@ void main() {
       expect(find.descendant(of: find.byType(CropScreen), matching: coupleGrey), findsOneWidget);
     });
 
-    testWidgets('shows the change at once, and ignores the menu item until it is saved', (tester) async {
+    testWidgets('shows the change at once, and ignores the chip until it is saved', (tester) async {
       final backend = photoWall();
       await pumpSet(tester, backend);
+      expect(chipOn(tester), isFalse);
       final reply = Completer<void>();
       backend.hold = reply.future;
 
       await toggle(tester);
       expect(coupleGrey, findsOneWidget);
+      expect(chipOn(tester), isTrue);
 
-      await tester.tap(find.byType(PopupMenuButton<String>));
-      await tester.pumpAndSettle();
-      final item = tester.widget<CheckedPopupMenuItem<String>>(find.byType(CheckedPopupMenuItem<String>));
-      expect(item.checked, isTrue);
-      expect(item.enabled, isFalse);
-      await tester.tapAt(Offset.zero); // Close the menu.
-      await tester.pumpAndSettle();
+      // A second tap while saving does nothing.
+      await toggle(tester);
+      expect(chipOn(tester), isTrue);
 
       reply.complete();
       await tester.pumpAndSettle();
@@ -368,12 +398,11 @@ void main() {
       expect(coupleGrey, findsNothing);
     });
 
-    testWidgets('the menu prints the set\'s photos, grey as they show on the wall', (tester) async {
+    testWidgets('the Print chip prints the set\'s photos, grey as they show on the wall', (tester) async {
       await pumpSet(tester, photoWall(setDefault: true));
+      expect(chipOn(tester), isTrue);
 
-      await tester.tap(find.byType(PopupMenuButton<String>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Print photos'));
+      await tester.tap(find.widgetWithText(ActionChip, 'Print'));
       await tester.pumpAndSettle();
 
       final screen = tester.widget<PrintScreen>(find.byType(PrintScreen));
@@ -387,9 +416,7 @@ void main() {
 
   group('history', () {
     Future<void> openHistory(WidgetTester tester) async {
-      await tester.tap(find.byTooltip('Show menu'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('History'));
+      await tester.tap(find.widgetWithText(ActionChip, 'History'));
       await tester.pumpAndSettle();
     }
 
@@ -470,11 +497,11 @@ void main() {
     });
   });
 
-  testWidgets('deletes the set after confirming and goes back', (tester) async {
+  testWidgets('deletes the set from its name\'s dialog after confirming, and goes back', (tester) async {
     final backend = backendWithFrames();
     await pumpSet(tester, backend);
 
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.tap(find.byTooltip('Rename or delete the set'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete set'));
     await tester.pumpAndSettle();

@@ -41,11 +41,10 @@
   "addExistingFrame": "Ou ajoutez un cadre hors composition :",
   "renameSet": "Renommer la composition",
   "deleteSet": "Supprimer la composition",
-  "blackAndWhitePhotos": "Photos en noir et blanc",
   "deleteSetMessage": "Ses cadres sont conservés, hors composition.",
   "addFrameTooltip": "Ajouter un cadre",
   "setEmpty": "Aucun cadre dans cette composition pour l'instant. Touchez + pour en ajouter un.",
-  "setHint": "Faites glisser un cadre pour le placer comme sur votre mur. Touchez-le pour lui donner une photo ou le modifier.",
+  "setHint": "Glissez un cadre pour le placer, touchez-le pour sa photo.",
   "enterName": "Entrez un nom",
   "outerSize": "Format du cadre (le tirage qu'il reçoit, ex. 8 × 10)",
   "inches": "Pouces",
@@ -173,5 +172,9 @@
   "wallChangeAdded": "{name} : nouvelle photo",
   "wallChangeReplaced": "{name} : photo remplacée",
   "wallChangeRemoved": "{name} : photo retirée",
-  "semester": "{from}–{to} {year}"
+  "semester": "{from}–{to} {year}",
+  "printChip": "Imprimer",
+  "blackAndWhiteChip": "N&B",
+  "editSetTooltip": "Renommer ou supprimer la composition",
+  "blackAndWhitePhotos": "Photos en noir et blanc"
 }

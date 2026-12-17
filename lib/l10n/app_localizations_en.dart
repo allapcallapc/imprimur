@@ -155,9 +155,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get deleteSet => 'Delete set';
 
   @override
-  String get blackAndWhitePhotos => 'Black and white photos';
-
-  @override
   String get deleteSetMessage => 'Its frames are kept, without a set.';
 
   @override
@@ -167,8 +164,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get setEmpty => 'No frames in this set yet. Tap + to add one.';
 
   @override
-  String get setHint =>
-      'Drag a frame to place it like on your wall. Tap it to give it a photo or edit it.';
+  String get setHint => 'Drag to place a frame, tap it for its photo.';
 
   @override
   String get enterName => 'Enter a name';
@@ -630,4 +626,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String semester(String from, String to, String year) {
     return '$from–$to $year';
   }
+
+  @override
+  String get printChip => 'Print';
+
+  @override
+  String get blackAndWhiteChip => 'B&W';
+
+  @override
+  String get editSetTooltip => 'Rename or delete the set';
+
+  @override
+  String get blackAndWhitePhotos => 'Black and white photos';
 }

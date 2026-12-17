@@ -344,12 +344,6 @@ abstract class AppLocalizations {
   /// **'Delete set'**
   String get deleteSet;
 
-  /// Set screen menu: checkbox making the set's photos black and white by default (a frame can override it).
-  ///
-  /// In en, this message translates to:
-  /// **'Black and white photos'**
-  String get blackAndWhitePhotos;
-
   /// Explains deleting a set.
   ///
   /// In en, this message translates to:
@@ -368,10 +362,10 @@ abstract class AppLocalizations {
   /// **'No frames in this set yet. Tap + to add one.'**
   String get setEmpty;
 
-  /// Help above the wall.
+  /// Set screen: one-line hint above the wall, shown until a frame has been dragged once.
   ///
   /// In en, this message translates to:
-  /// **'Drag a frame to place it like on your wall. Tap it to give it a photo or edit it.'**
+  /// **'Drag to place a frame, tap it for its photo.'**
   String get setHint;
 
   /// Name field left empty.
@@ -1141,6 +1135,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{from}–{to} {year}'**
   String semester(String from, String to, String year);
+
+  /// Set screen chip: opens the print screen for the set's photos.
+  ///
+  /// In en, this message translates to:
+  /// **'Print'**
+  String get printChip;
+
+  /// Set screen chip (on/off), short to fit a phone's width: the set's photos in black and white by default. Its tooltip is blackAndWhitePhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'B&W'**
+  String get blackAndWhiteChip;
+
+  /// Tooltip of the set's name in the set screen's title bar: tapping it opens the rename dialog, which can also delete the set.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename or delete the set'**
+  String get editSetTooltip;
+
+  /// Tooltip of the set screen's B&W chip: the set's photos in black and white by default.
+  ///
+  /// In en, this message translates to:
+  /// **'Black and white photos'**
+  String get blackAndWhitePhotos;
 }
 
 class _AppLocalizationsDelegate
